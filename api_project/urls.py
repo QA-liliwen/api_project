@@ -18,12 +18,14 @@ from django.contrib import admin
 from django.shortcuts import render
 from django.urls import path, re_path
 from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import ensure_csrf_cookie
 from api_app.views_test_item import *
 from api_app.view_tools_item import *
 
 
 # 前端入口不缓存：构建产物文件名带哈希，入口若被浏览器缓存会一直加载旧版本脚本
 @never_cache
+@ensure_csrf_cookie
 def spa_index(request):
     return render(request, 'index.html')
 

@@ -10,6 +10,7 @@ import requests
 import urllib3
 
 from api_app.api_tools.base import ToolError, register_tool, get_str_param, get_choice_param
+from api_app.api_tools.server_env_map import server_env
 
 urllib3.disable_warnings()
 
@@ -255,8 +256,7 @@ FIXED_PASSWORDS = {
 }
 
 
-# 登录参数编码：L + base64(用户名:密码) + S，L/S 为固定标识符
-# 实测 'adminvswrr:bclw45' -> 'LYWRtaW52c3dycjpiY2x3NDU=S'，不是真加密，只是 Base64 混淆
+# 登录参数为 L + base64(用户名:密码) + S；Base64 不是加密。
 def encode_login_param(username, password):
     raw = f'{username}:{password}'.encode('utf-8')
     return 'L' + base64.b64encode(raw).decode('utf-8') + 'S'
@@ -593,151 +593,134 @@ def app_login(username, password, app_server):
     return data
 
 
-CAMPUS_NAMES = {'math': '数学', 'trustee': '托管'}
-CAMPUS_TOKEN_LABELS = {'main': '主校区 token', 'math': '数学 token', 'trustee': '校务 token'}
 CAMPUS_SESSION_KEY = 'user_info_campus'
 CAMPUS_SESSION_TTL = 15 * 60
 PRINCIPAL_ROLE = 'groupAdmin'
-EXAMPLE_ROLES = {'teacher': 'groupTeacher', 'student': 'groupMember'}
-EXAMPLE_LABELS = {'teacher': '老师', 'student': '学生'}
+EXAMPLE_ROLES = {'老师': 'groupTeacher', '学生': 'groupMember'}
+OSS_CENTER_HOSTS = {'test': 'esastage2.51tyty.com', 'prod': 'center.51tyty.com'}
+OSS_ORIGINS = {'test': 'https://stage2ossm.51tyty.com', 'prod': 'https://school.lingshi.com'}
 
 
-def get_app_profile(pdata, app_server, username):
-    cur = _app_identity(pdata)
-    if not all(cur):
-        raise ToolError('密码登录未返回完整的当前身份')
-    # MyProfile 走登录响应给出的当前校区服务器；查账号和切换仍走环境的认证服务器。
-    server = pdata.get('server') or {}
-    host = str(server.get('domain') or server.get('ip') or '').lower()
-    if not re.fullmatch(r'[a-z0-9-]+\.51tyty\.com', host):
-        host = app_server
+def _valid_id(value):
+    return bool(re.fullmatch(r'[1-9][0-9]*', str(value or '')))
+
+
+def _app_auth_host(env):
+    return 'center.51tyty.com' if env == 'prod' else ENV_CONFIG[env]['app_server']
+
+
+def _tool_auth(state, system, method, path, *, current=None, target_id=None, payload=None, stage=''):
+    env = state['env']
+    config = ENV_CONFIG[env]
+    if system == 'oss':
+        host = OSS_CENTER_HOSTS.get(env, config['app_server']) if current else _app_auth_host(env)
+        headers = {
+            'apptype': '10', 'devicetype': '5', 'lan': 'ch', 'language': 'ch',
+            'timezone': 'GMT+0800', 'deviceuniqueid': state['device_id'],
+            'content-type': 'application/json;charset=UTF-8',
+            'domain': f'https://{host}/center/services/rest',
+            'instid': '', 'serverid': '',
+        }
+        if env in OSS_ORIGINS:
+            headers.update(origin=OSS_ORIGINS[env], referer=OSS_ORIGINS[env] + '/')
+        if current:
+            token, inst_id, server_id, _ = _app_identity(current)
+            # OSS 网关切换用目标 instId，但 serverId 和 Token 仍属于来源校区。
+            headers.update(token=token, instid=target_id or inst_id, serverid=server_id)
+        url = f"{config['oss_base']}/schsys/apiProxy/auth/{path}"
+        params = None
+    else:
+        host = _app_auth_host(env) if current else config['app_server']
+        headers = (_session_headers(*_app_identity(current), host, current['user']['username']) if current
+                   else {**_APP_COMMON_HEADERS, 'host': host, 'serverid': '0',
+                         'requestuniqueid': f"{state['username']}__0_106"})
+        url = f'https://{host}/center/services/rest/auth/{path}'
+        params = {'serino': int(time.time() * 1000) % 1000000 if current else 319}
     try:
-        response = _direct_request(
-            'GET',
-            f'https://{host}/user/services/rest/user/MyProfile',
-            params={'serino': int(time.time() * 1000) % 1000000},
-            headers=_session_headers(*cur, host, username),
-            timeout=15,
-            verify=False,
-            allow_redirects=False,
-        )
+        response = _direct_request(method, url, headers=headers, params=params,
+                                   json=payload, timeout=10, allow_redirects=False)
         body = response.json()
-    except (requests.RequestException, ValueError) as e:
-        raise ToolError(f'查询校区身份失败：{e}') from e
-    if not isinstance(body, dict) or str(body.get('code')) != '0':
-        code = body.get('code') if isinstance(body, dict) else '无业务状态码'
-        raise ToolError(f'查询校区身份失败（{code}）')
+    except (requests.RequestException, ValueError):
+        raise ToolError('请求认证服务失败') from None
+    code = str(body.get('code')) if isinstance(body, dict) else ''
+    if code == '-1001':
+        raise ToolError(f'会话已失效，请重新查询{f"（{stage}）" if stage else ""}')
+    if response.status_code != 200 or code != '0':
+        detail = f'（{code}）' if re.fullmatch(r'-?[0-9]+', code) else ''
+        # 带上游 message 与失败阶段，便于区分是登录、查校区还是切校区失败
+        upstream = str(body.get('message') or '').strip() if isinstance(body, dict) else ''
+        where = f'，{stage}' if stage else ''
+        raise ToolError(f'认证服务返回失败{detail}{where}{f"：{upstream}" if upstream else ""}')
     return body
 
 
-def _campus_identity(data):
-    return {key: str(data.get(key) or '') for key in ('instId', 'serverId', 'userId')}
+def _read_identity(body, username):
+    user = body.get('user') or {}
+    identity = {k: str(user.get(k) or '') for k in ('instId', 'serverId', 'userId', 'instCode', 'role')}
+    token = body.get('token')
+    if not isinstance(token, str) or not token or not identity['role'] or not all(
+            _valid_id(identity[k]) for k in ('instId', 'serverId', 'userId')):
+        raise ToolError('认证响应缺少有效的校区身份或 Token')
+    identity['username'] = str(user.get('username') or username)
+    return {'token': token, 'user': identity}
 
 
-def _same_campus(current, target):
-    return bool(target['instId'] and current['instId'] == target['instId'] and
-                (not target['serverId'] or current['serverId'] == target['serverId']))
+def _campus_key(user):
+    return f"{str(user.get('instId') or '')}:{str(user.get('serverId') or '')}"
 
 
-def _make_campus_state(env, username, app_data, profile):
-    current = _campus_identity(app_data.get('user') or {})
-    courses = profile.get('courses') or []
-    targets = {}
-    role = ''
-    for key in CAMPUS_NAMES:
-        candidates = [c for c in find_campus_courses(courses, env, key) if c.get('instId')]
-        active = next((c for c in candidates if _same_campus(current, _campus_identity(c))), None)
-        if candidates:
-            targets[key] = _campus_identity(active or candidates[0])
-        if active or find_campus_courses([current], env, key):
-            role = key
-    if any(str(s.get('isMainSchool')).lower() == 'true' and _same_campus(current, _campus_identity(s))
-           for s in profile.get('schoolsAndCourses') or [] if isinstance(s, dict)):
-        role = 'main'
-    return {
-        'id': uuid4().hex, 'env': env, 'username': username,
-        'expires': time.time() + CAMPUS_SESSION_TTL, 'role': role, 'targets': targets,
-        'current': {'token': app_data['token'], 'user': current},
-    }
+def _directory(state, system, current):
+    schools = _tool_auth(state, system, 'GET', 'schools', current=current, stage='查校区').get('schoolVos') or []
+    options = {}
+    for school_id in dict.fromkeys(str(s['instId']) for s in schools
+                                   if isinstance(s, dict) and _valid_id(s.get('instId'))):
+        data = _tool_auth(state, system, 'GET', f'school/{school_id}/campuses', current=current, stage='查校区')
+        for group in data.get('data') or []:
+            for campus in group.get('courses') or []:
+                if not all(_valid_id(campus.get(k)) for k in ('instId', 'serverId')):
+                    continue
+                key = _campus_key(campus)
+                is_main = (str(group.get('isMainSchool')).lower() == 'true'
+                           and str(group.get('instId')) == str(campus['instId']))
+                options[key] = {
+                    'key': key, 'instId': str(campus['instId']), 'serverId': str(campus['serverId']),
+                    'instCode': str(campus.get('instCode') or campus.get('instName') or ''),
+                    'courseName': str(campus.get('courseName') or campus.get('title') or ''),
+                    'env': server_env(state['env'], campus['serverId']),
+                    'main': is_main or options.get(key, {}).get('main', False),
+                }
+    return options
 
 
-def _campus_result(state, *, include_context=True):
-    current = state['current']
-    return {
-        'infos': [{
-            'key': 'app_token',
-            'label': CAMPUS_TOKEN_LABELS.get(state['role'], '当前校区 token'),
-            'value': current['token'],
-        }],
-        'campuses': [
-            {'key': role, 'label': CAMPUS_NAMES[role], 'current': _same_campus(current['user'], target)}
-            for role, target in state['targets'].items()
-        ] if include_context else [],
-        'context_id': state['id'] if include_context else '',
-    }
+def _eligible_accounts(rows, inst_id, role, *, example=False):
+    return {str(a['userId']): a for a in rows if isinstance(a, dict)
+            and str(a.get('instId')) == inst_id and a.get('role') == role and _valid_id(a.get('userId'))
+            and (str(a.get('enabled')).lower() == 'true' if example
+                 else str(a.get('enabled')).lower() in ('true', 'none'))}
 
 
-def _role_session(data, username):
-    user = data.get('user') or {}
-    return {
-        'token': data['token'],
-        'user': {**_campus_identity(user), 'username': user.get('username') or username},
-    }
+def _checked_switch(body, username, target, user_id, role):
+    switched = _read_identity(body, username)
+    user = switched['user']
+    if _campus_key(user) != _campus_key(target) or (user['userId'], user['role']) != (user_id, role):
+        raise ToolError('切换响应的校区或身份与目标不一致')
+    return switched
 
 
-def _collect_principal_campuses(state, app_data, app_server):
-    username = state['username']
-    login = _role_session(app_data, username)
-    targets = state['targets']
-    matched = next((key for key, target in targets.items() if _same_campus(login['user'], target)), None)
-    if matched is None and state['env'] == 'test':
-        matched = next((key for key in CAMPUS_NAMES
-                        if find_campus_courses([login['user']], state['env'], key)), None)
-    label = f'默认（{CAMPUS_NAMES[matched]}）' if matched else '默认'
-    groups = [{'key': 'default', 'label': label, 'principal': login, 'active': login, 'role_tokens': {}}]
-    current = login
-    if matched == 'trustee' and all(_app_identity(login)):
-        save_platform_token(login['user']['instId'], login['user']['userId'], login['token'])
-
-    # 仅用同一次密码登录的会话逐校区切换；失败时保留已拿到的校区。
-    for key, name in CAMPUS_NAMES.items():
-        target = targets.get(key)
-        if (key == matched or not target
-                or any(_same_campus(g['principal']['user'], target) for g in groups if 'principal' in g)):
-            continue
-        group = {'key': key, 'label': name, 'role_tokens': {}}
-        groups.append(group)
-        data, err = switch_to_campus(current, app_server, username, target['instId'], target['userId'],
-                                     target_role=PRINCIPAL_ROLE)
-        if not data:
-            group['error'] = f'获取校长 Token 失败：{err}'
-            continue
-        principal = _role_session(data, username)
-        if (not all(_app_identity(principal)) or not _same_campus(principal['user'], target)
-                or (data.get('user') or {}).get('role') != PRINCIPAL_ROLE):
-            group['error'] = '切换响应未返回目标校区的校长身份'
-            continue
-        group.update(principal=principal, active=principal)
-        current = principal
-        if key == 'trustee':
-            save_platform_token(principal['user']['instId'], principal['user']['userId'], principal['token'])
-    state['campus_groups'] = groups
-    state['expires'] = time.time() + CAMPUS_SESSION_TTL
-
-
-def _principal_campus_result(state, *, include_context):
-    groups = []
-    for group in state['campus_groups']:
-        principal = group.get('principal') or {}
-        groups.append({
-            'key': group['key'], 'label': group['label'],
-            'principal_token': principal.get('token', ''),
-            'error': group.get('error', ''),
-            'can_switch_role': include_context and all(_app_identity(principal)),
-            'role_tokens': group['role_tokens'],
-        })
-    return {'infos': [], 'campuses': [], 'campus_groups': groups,
-            'context_id': state['id'] if include_context else ''}
+def _switch_location(state, system, current, target):
+    user = current['user']
+    if _campus_key(user) == target['key']:
+        return current
+    inst_id = target['instId']
+    response = _tool_auth(state, system, 'GET', f'{inst_id}/accounts', current=current, stage='查目标校区身份')
+    eligible = _eligible_accounts(response.get('accounts') or [], inst_id, user['role'])
+    if len(eligible) != 1:
+        raise ToolError('目标校区没有唯一可用的同角色身份')
+    user_id = next(iter(eligible))
+    payload = {'instId': inst_id, 'userId': user_id} if system == 'oss' else None
+    body = _tool_auth(state, system, 'PUT', f'account/switch/{inst_id}/{user_id}',
+                      current=current, target_id=inst_id, payload=payload, stage='切校区')
+    return _checked_switch(body, user['username'], target, user_id, user['role'])
 
 
 def _example_request(method, app_server, path, current, principal_token):
@@ -765,41 +748,82 @@ def _example_request(method, app_server, path, current, principal_token):
     return body
 
 
-def _switch_example_role(params, session, env, username, app_server):
-    campus = get_choice_param(params, 'campus', ('default', *CAMPUS_NAMES))
-    role = get_choice_param(params, 'role', tuple(EXAMPLE_ROLES))
-    state = _load_campus_state(params, session, env, username)
-    group = next((g for g in state.get('campus_groups', []) if g['key'] == campus), None)
-    if not group or not group.get('principal'):
-        raise ToolError('该校区没有可用于切换角色的校长 Token')
-    principal, current = group['principal'], group['active']
+def _result_row(label, identity=None, *, error=''):
+    if not identity:
+        return {'label': label, 'error': str(error)}
+    user = identity['user']
+    return {'label': label, 'userId': user['userId'], 'serverId': user['serverId'],
+            'role': user['role'], 'token': identity['token']}
+
+
+def _switch_example(state, current, principal, user_id, role, username):
     inst_id = principal['user']['instId']
-    query_token = principal['token']
-    candidates = _example_request('GET', app_server, 'accounts', current, query_token).get('accounts') or []
-    account = next((a for a in candidates if isinstance(a, dict)
-                    and str(a.get('instId')) == inst_id and a.get('role') == EXAMPLE_ROLES[role]
-                    and str(a.get('enabled')).lower() == 'true'
-                    and re.fullmatch(r'[0-9]+', str(a.get('userId') or ''))), None)
-    if not account or not re.fullmatch(r'[0-9]+', inst_id):
-        raise ToolError(f'该校区没有可切换的{EXAMPLE_LABELS[role]}示例账号')
-    user_id = str(account['userId'])
-    data = _example_request('PUT', app_server, f'account/switch/{inst_id}/{user_id}', current, query_token)
-    user = data.get('user') or {}
-    identity = _campus_identity(user)
-    if (not data.get('token') or not _same_campus(identity, principal['user'])
-            or identity['userId'] != user_id or user.get('role') != EXAMPLE_ROLES[role]):
-        raise ToolError('切换响应的校区或角色与目标不一致')
-    group['active'] = _role_session(data, account.get('username') or username)
-    group['role_tokens'][role] = data['token']
-    state['expires'] = time.time() + CAMPUS_SESSION_TTL
-    session[CAMPUS_SESSION_KEY] = state
-    return _principal_campus_result(state, include_context=True)
+    body = _example_request('PUT', _app_auth_host(state['env']),
+                            f'account/switch/{inst_id}/{user_id}', current, principal['token'])
+    return _checked_switch(body, username, principal['user'], user_id, role)
+
+
+def _with_examples(state, principal):
+    state['principal'] = principal
+    host = _app_auth_host(state['env'])
+    try:
+        body = _example_request('GET', host, 'accounts', principal, principal['token'])
+    except ToolError as exc:
+        return [_result_row(f'App {label}', error=exc) for label in EXAMPLE_ROLES]
+    current = principal
+    rows = []
+    for label, role in EXAMPLE_ROLES.items():
+        try:
+            accounts = _eligible_accounts(body.get('accounts') or [], principal['user']['instId'],
+                                          role, example=True)
+            if len(accounts) != 1:
+                raise ToolError(f'该校区没有唯一可用的{label}示例身份')
+            user_id, account = next(iter(accounts.items()))
+            current = _switch_example(state, current, principal, user_id, role,
+                                      account.get('username') or state['username'])
+            state['sessions']['app'] = current
+            rows.append(_result_row(f'App {label}', current))
+        except ToolError as exc:
+            rows.append(_result_row(f'App {label}', error=exc))
+    return rows
+
+
+def _render_selection(state, selected):
+    target = state['campuses'].get(selected)
+    rows = []
+    sessions = state['sessions']
+    for system in ('app', 'oss') if state['extended'] else ('app',):
+        label = 'OSS' if system == 'oss' else 'App'
+        if system == 'app' and state['examples']:
+            label = 'App 校长'
+        try:
+            current = sessions.get(system)
+            if not current:
+                raise ToolError(state['login_errors'][system])
+            if system == 'app' and state['examples'] and current['user']['role'] != PRINCIPAL_ROLE:
+                # 下一次切校区前先恢复当前校区的校长身份。
+                principal = state['principal']
+                current = _switch_example(state, current, principal, principal['user']['userId'],
+                                          PRINCIPAL_ROLE, state['username'])
+                sessions['app'] = state['principal'] = current
+            current = _switch_location(state, system, current, target)
+            sessions[system] = current
+            rows.append(_result_row(label, current))
+            if system == 'app' and state['examples']:
+                rows.extend(_with_examples(state, current))
+        except ToolError as exc:
+            rows.append(_result_row(label, error=exc))
+            if system == 'app' and state['examples']:
+                rows.extend(_result_row(f'App {name}', error='未取得该校区的校长身份')
+                            for name in EXAMPLE_ROLES)
+    return rows
 
 
 def _load_campus_state(params, session, env, username):
     context_id = get_str_param(params, 'context_id')
-    state = session.get(CAMPUS_SESSION_KEY) if session is not None else None
-    if not state or (state['id'], state['env'], state['username']) != (context_id, env, username):
+    state = session.get(CAMPUS_SESSION_KEY)
+    if (not state or 'campuses' not in state
+            or (state['id'], state['env'], state['username']) != (context_id, env, username)):
         raise ToolError('查询会话已失效，请重新查询账号')
     if state['expires'] <= time.time():
         session.pop(CAMPUS_SESSION_KEY, None)
@@ -807,134 +831,98 @@ def _load_campus_state(params, session, env, username):
     return state
 
 
-def _switch_campus(params, session, env, username, app_server):
-    role = get_choice_param(params, 'campus', tuple(CAMPUS_NAMES))
-    state = _load_campus_state(params, session, env, username)
-    if 'campus_groups' in state:
-        raise ToolError('校区 Token 已一次性获取，请在对应校区下切换角色')
-    target = state['targets'].get(role)
-    if not target:
-        raise ToolError(f'当前账号没有可切换的{CAMPUS_NAMES[role]}')
-    if _same_campus(state['current']['user'], target):
-        return _campus_result(state)
+# 账号密码：固定密码优先，未收录的走 DIM 临时密码（缓存优先，与执行器同一套逻辑）
+# 返回 (密码, 是否来自临时密码缓存)；force=True 跳过缓存强制重申
+def _account_password(state, username, force=False):
+    fixed = FIXED_PASSWORDS.get(state['env'], {}).get(username)
+    if fixed:
+        return fixed, False
 
-    data, err = switch_to_campus(state['current'], app_server, username, target['instId'], target['userId'])
-    if not data:
-        raise ToolError(f'切换{CAMPUS_NAMES[role]}失败：{err}。如果当前会话失效，请重新查询账号')
-    current = _campus_identity(data.get('user') or {})
-    if not all(current.values()) or not _same_campus(current, target):
-        session.pop(CAMPUS_SESSION_KEY, None)
-        raise ToolError('切换响应的身份与目标校区不一致，请重新查询账号')
-    state['current'] = {'token': data['token'], 'user': current}
-    state['role'] = role
-    state['expires'] = time.time() + CAMPUS_SESSION_TTL
-    session[CAMPUS_SESSION_KEY] = state
-    if role == 'trustee':
-        save_platform_token(current['instId'], current['userId'], data['token'])
-    return _campus_result(state)
+    def dim_token():
+        if not state.get('dim_token'):
+            state['dim_token'] = get_dim_token(DIM_LOGIN_BASE)
+        return state['dim_token']
+
+    password, error, _note, from_cache = ensure_temp_password(
+        username, state['env'], ENV_CONFIG[state['env']]['dim_base'], dim_token, force=force)
+    if not password:
+        raise ToolError(f'临时密码不可用（{error}）')
+    return password, from_cache
 
 
-# ==================== 输入用户名（code），串联多个系统返回用户信息合集 ====================
+def _start_query(params, session, env, username):
+    session.pop(CAMPUS_SESSION_KEY, None)
+    extended = username.lower().startswith('admin')
+    state = {'id': uuid4().hex, 'device_id': str(uuid4()), 'env': env, 'username': username,
+             'extended': extended, 'sessions': {}, 'campuses': {}, 'login_errors': {}, 'warnings': []}
+    password, from_cache = _account_password(state, username)
+    payload = {'PasswordLoginArgu': {'loginKey': encode_login_param(username, password)}}
+    for system in ('app', 'oss') if extended else ('app',):
+        try:
+            body = _tool_auth(state, system, 'PUT', 'password/login', payload=payload, stage='密码登录')
+            state['sessions'][system] = _read_identity(body, username)
+        except ToolError as exc:
+            state['login_errors'][system] = str(exc)
+    if from_cache and not state['sessions']:
+        # 本地缓存的临时密码可能已失效：强制重申一次再登录
+        password = _account_password(state, username, force=True)[0]
+        payload = {'PasswordLoginArgu': {'loginKey': encode_login_param(username, password)}}
+        for system in ('app', 'oss') if extended else ('app',):
+            try:
+                body = _tool_auth(state, system, 'PUT', 'password/login', payload=payload, stage='密码登录')
+                state['sessions'][system] = _read_identity(body, username)
+            except ToolError as exc:
+                state['login_errors'][system] = str(exc)
+    # 本次实际使用的密码回显到页面，标明是固定密码还是 DIM 临时密码
+    state['credential'] = {'label': '固定密码' if FIXED_PASSWORDS.get(env, {}).get(username) else '临时密码',
+                           'value': password}
+
+    sessions = state['sessions']
+    state['examples'] = extended and ((sessions.get('app') or {}).get('user') or {}).get('role') == PRINCIPAL_ROLE
+    # 校长身份返回的目录范围较大；有两个校长会话时优先用 App。
+    for system in sorted(sessions, key=lambda kind: sessions[kind]['user']['role'] != PRINCIPAL_ROLE):
+        try:
+            options = _directory(state, system, sessions[system])
+        except ToolError:
+            continue
+        if options:
+            state['campuses'] = options
+            break
+
+    if not sessions:
+        return state, ''
+    current_user = next(iter(sessions.values()))['user']
+    current_key = _campus_key(current_user)
+    if not state['campuses']:
+        state['warnings'].append('未获取可切换的校区列表，仅展示当前登录校区')
+    state['campuses'].setdefault(current_key, {
+        'key': current_key, 'instId': current_user['instId'], 'serverId': current_user['serverId'],
+        'instCode': current_user['instCode'], 'courseName': '当前登录校区',
+        'env': server_env(state['env'], current_user['serverId']), 'main': False,
+    })
+    # 不按主校区标记做选择：直接展示实际登录的那个校区
+    return state, current_key
+
+
 @register_tool('user_info', uses_session=True)
 def run(params, *, session=None):
+    if session is None:
+        raise ToolError('用户信息查询需要会话')
     username = get_str_param(params, 'username').strip()
     env = get_choice_param(params, 'env', tuple(ENV_CONFIG), default='test')
-    action = get_choice_param(params, 'action', ('all', 'switch', 'switch_role'), default='all')
-    config = ENV_CONFIG[env]
-    if action == 'switch_role':
-        return _switch_example_role(params, session, env, username, config['app_server'])
+    action = get_choice_param(params, 'action', ('all', 'switch'), default='all')
     if action == 'switch':
-        return _switch_campus(params, session, env, username, config['app_server'])
-    if session is not None:
-        session.pop(CAMPUS_SESSION_KEY, None)
+        state = _load_campus_state(params, session, env, username)
+        selected = get_str_param(params, 'campus')
+        if selected not in state['campuses']:
+            raise ToolError('目标校区不在本次查询列表中')
+    else:
+        state, selected = _start_query(params, session, env, username)
 
-    infos = []
-
-    # 该账号在当前环境的固定密码（未收录 = None，走临时密码兜底）
-    fixed_pw = FIXED_PASSWORDS.get(env, {}).get(username)
-    if fixed_pw:
-        infos.append({"label": "固定密码", "value": fixed_pw})
-
-    # 临时密码懒申请：固定密码两个系统都通就完全不申请；dim token 同样懒加载
-    #（有固定密码的账号全程不碰 dim，dim 挂了也不影响这类账号）
-    temp_state = {'done': False, 'token': None, 'password': None, 'error': None, 'from_cache': False}
-
-    def ensure_temp_pw(force=False):
-        if force or not temp_state['done']:
-            temp_state['done'] = True
-
-            def dim_token():
-                if temp_state['token'] is None:
-                    temp_state['token'] = get_dim_token(DIM_LOGIN_BASE)
-                return temp_state['token']
-
-            pw, err, note, from_cache = ensure_temp_password(username, env, config['dim_base'],
-                                                             dim_token, force=force)
-            temp_state.update({'password': pw, 'error': err, 'from_cache': from_cache})
-            if pw:
-                # 同 label 只保留最新一次（force 重申时覆盖旧展示）
-                infos[:] = [i for i in infos if i['label'] not in ('OSS 临时密码', 'OSS 临时密码备注')]
-                infos.append({"label": "OSS 临时密码", "value": pw})
-                if note and note != '新申请':
-                    infos.append({"label": "OSS 临时密码备注", "value": note})
-        return temp_state
-
-    # 单系统登录：先用固定密码，失败回落临时密码；返回登录结果 data（失败返回 None，错误已写入 infos）
-    def system_login(login_fn, base, fail_label):
-        if fixed_pw:
-            try:
-                return login_fn(username, fixed_pw, base)
-            except ToolError:
-                pass  # 固定密码登不上，回落临时密码
-        st = ensure_temp_pw()
-        if st['error']:
-            infos.append({"label": fail_label, "value": f"获取失败: 临时密码申请失败（{st['error']}）", "error": True})
-            return None
-        try:
-            return login_fn(username, st['password'], base)
-        except ToolError as e:
-            # 缓存的临时密码可能已失效 → 强制重申一次再试
-            if st['from_cache']:
-                st = ensure_temp_pw(force=True)
-                if not st['error']:
-                    try:
-                        return login_fn(username, st['password'], base)
-                    except ToolError as retry_err:
-                        e = retry_err
-            infos.append({"label": fail_label, "value": f"获取失败: {e}", "error": True})
-            return None
-
-    # 第一步：oss doLogin 拿用户信息与 token
-    user_info = system_login(oss_dologin, config['oss_base'], 'OSS 用户信息')
-    if user_info:
-        oss_fields = ('userName', 'instId', 'instCode', 'token', 'serverId', 'userId')
-        for field in oss_fields:
-            infos.append({"label": f"OSS {field}", "value": str(user_info.get(field, ''))})
-
-    result = {'infos': [], 'campuses': [], 'context_id': ''}
-    app_data = system_login(password_login, config['app_server'], 'APP token')
-    if app_data:
-        try:
-            profile = get_app_profile(app_data, config['app_server'], username)
-        except ToolError as e:
-            profile = {}
-            infos.append({'label': '校区身份', 'value': str(e), 'error': True})
-        state = _make_campus_state(env, username, app_data, profile)
-        if username.lower().startswith('admin') and (app_data.get('user') or {}).get('role') == PRINCIPAL_ROLE:
-            _collect_principal_campuses(state, app_data, config['app_server'])
-            can_switch = session is not None and any(
-                all(_app_identity(g.get('principal') or {})) for g in state['campus_groups']
-            )
-            result = _principal_campus_result(state, include_context=can_switch)
-        else:
-            can_switch = session is not None and bool(state['targets'])
-            result = _campus_result(state, include_context=can_switch)
-        if can_switch:
-            session[CAMPUS_SESSION_KEY] = state
-
-    # 展示顺序固定（未列出的条目排最后，保持原相对顺序）
-    display_order = ('OSS userName', '固定密码', 'OSS 临时密码', 'OSS 临时密码备注', 'OSS userId',
-                     'OSS instId', 'OSS instCode', 'OSS token', 'OSS serverId', 'APP token')
-    infos.sort(key=lambda x: display_order.index(x['label']) if x['label'] in display_order else len(display_order))
-    result['infos'] = infos + result['infos']
-    return result
+    rows = _render_selection(state, selected)
+    if selected:
+        state['expires'] = time.time() + CAMPUS_SESSION_TTL
+        session[CAMPUS_SESSION_KEY] = state
+    return {'context_id': state['id'] if selected else '', 'campuses': list(state['campuses'].values()),
+            'selected': selected, 'rows': rows, 'credential': state.get('credential'),
+            'warnings': state['warnings']}
