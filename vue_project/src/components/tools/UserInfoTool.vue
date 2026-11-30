@@ -43,6 +43,10 @@
                     </option>
                 </select>
             </div>
+            <div class="result-line" v-if="credential">
+                <span class="result-label">{{ credential.label }}</span>
+                <span class="result-value" title="点击复制" @click="copy(credential.value)">{{ credential.value }}</span>
+            </div>
             <template v-if="selectedCampus">
                 <div class="result-line">
                     <span class="result-label">env</span>
@@ -97,6 +101,7 @@
                 contextId: '',
                 campuses: [],
                 selected: '',
+                credential: null,
                 accountGroups: [
                     {env: 'test', label: '测试', accounts: ['adminexam', 'admincontent', 'adminzhihui', 'adminvswrr', 'adminfmf', 'adminttss']},
                     {env: 'pre', label: '预发布', accounts: ['adminexam', 'admincontent', 'adminzhihui', 'adminxswrr']},
@@ -137,6 +142,10 @@
                 this.campuses = data.campuses || [];
                 this.selected = data.selected || '';
                 this.contextId = data.context_id || '';
+                // 切校区时后端不回传密码，沿用首次查询结果
+                if (data.credential) {
+                    this.credential = data.credential;
+                }
             },
             run(){
                 if (this.busy) {
@@ -149,8 +158,9 @@
                 }
                 this.loading = true;
                 this.applyResult({});
+                this.credential = null;
                 this.queried = {username, env: this.env};
-                // 密码由后端按固定密码 → 临时密码顺序取，页面不收集也不回显
+                // 密码由后端按固定密码 → 临时密码顺序取，取完回显到结果区
                 this.request({...this.queried}).then(({data: {data}})=>this.applyResult(data)).catch(()=>{}).finally(()=>{
                     this.loading = false;
                 });
