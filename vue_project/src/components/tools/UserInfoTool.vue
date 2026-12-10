@@ -109,6 +109,19 @@
                 ],
             }
         },
+        mounted(){
+            // 结果区较长，滚动时冻结顶部菜单；TopMenu 由父级 ToolsView 渲染，这里通过类名控制
+            this.topMenu = document.querySelector('.navbar');
+            if (this.topMenu) {
+                this.topMenu.classList.add('user-info-sticky-menu');
+            }
+        },
+        beforeDestroy(){
+            // 切到其他工具时解除冻结，避免影响其他页面
+            if (this.topMenu) {
+                this.topMenu.classList.remove('user-info-sticky-menu');
+            }
+        },
         computed: {
             busy(){
                 return this.loading || this.switching;
@@ -190,6 +203,16 @@
         }
     }
 </script>
+
+<style>
+    /* 冻结顶部菜单：非 scoped 才能作用到父级 TopMenu 的 nav，吸顶时需自带背景色 */
+    .navbar.user-info-sticky-menu{
+        position: sticky;
+        top: 0;
+        z-index: 1030;
+        background-color: #fff;
+    }
+</style>
 
 <style scoped>
     .form-row{

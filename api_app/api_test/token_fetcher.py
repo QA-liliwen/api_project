@@ -9,7 +9,7 @@ from api_app.api_tools.user_info import (
     password_login,
     switch_to_trustee_inst,
     save_platform_token,
-    read_trustee_token_fallback,
+    read_cached_platform_token,
     find_trustee_courses,
     is_trustee_token,
 )
@@ -151,11 +151,10 @@ def fetch_tokens(domain, env_seg, app_server, usernames, trustee_usernames=(), t
                     return new_t, f'提取成功{inst_label}'
             except ToolError as e:
                 why = f'密码登录失败：{e}'
-        # 备用兜底：本地平台缓存 与 Charles Mirror 取时间较近者（非实时，note 带来源与时间）
-        tok, src, ts = read_trustee_token_fallback(tgt_iid, tgt_uid)
+        # 备用兜底：复用平台上次成功拿到的托管 token（非实时，note 带缓存时间）
+        tok, ts = read_cached_platform_token(tgt_iid, tgt_uid)
         if tok:
-            save_platform_token(tgt_iid, tgt_uid, tok)
-            return tok, f'备用（{src}，获取时间 {ts}；自动切换失败：{why}）'
+            return tok, f'备用（平台缓存，获取时间 {ts}；自动切换失败：{why}）'
         return '', f'跳过（获取失败：自动切换失败（{why}）且无备用 token，请在 App 切到托管校区后重跑）'
 
     # 每个账号固定拿 oss + app 两个 token（托管账号的 app 端走快/慢路径拿托管 token）

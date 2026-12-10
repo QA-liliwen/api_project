@@ -26,6 +26,14 @@ def _direct_request(method, url, **kwargs):
 _DIM_ADMIN_PASSWORD = "mooDo0TDAVq418YpRxi7XMe4dBGfGAxk6xorN8FxNOvXBL6bZ9jMvgMj+m4xWX8S7ecPukNWOYPyvmxT+3kzgDSjKIz2eFPvQzTLIp1/HMk1NEWYx8kHE8ftZAGv0H3fLIvSWUfzy6cHkO28uW4I/EnfQbHUEpQbd5ag8bqj6qcEckNK4jn/KrU8rsBPU54WU0PCOHXw84uiTlDZNHbAmGSQg11rSrYkV1vM96AKB3nVbxWiUJ1SVUlC106tM+NPJccyZMkbJaZ1LVSFLiOJfGOaGsHLNGgRXJHNf8yXbaWb8R5kMLZ12jm6dinHWAbuQcMxmA1KH3+BOsQvipD/SQ=="
 
 
+# dim 网关（istio-envoy）会拦掉非浏览器 UA 的请求直接返回 403，登录与申请接口都必须带浏览器 UA
+_DIM_BROWSER_HEADERS = {
+    'accept': 'application/json, text/plain, */*',
+    'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+                  '(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
+}
+
+
 # 登录 dim 系统拿 accessToken，用于后续接口的 Bearer 鉴权（替代硬编码 token，不再有过期问题）
 def get_dim_token(dim_base):
     url = f'{dim_base}/crmsys/login/password'
@@ -34,7 +42,7 @@ def get_dim_token(dim_base):
             'POST',
             url,
             json={"username": "admin", "password": _DIM_ADMIN_PASSWORD},
-            headers={'content-type': 'application/json;charset=UTF-8'},
+            headers={'content-type': 'application/json;charset=UTF-8', **_DIM_BROWSER_HEADERS},
             verify=False,
             timeout=10,
         )
@@ -53,12 +61,11 @@ def get_dim_token(dim_base):
     return token
 
 
-# ==================== 备用 token 来源（Charles Mirror + 平台本地缓存） ====================
-# Mirror 落盘目录：Charles Tools → Mirror 开启（Only for selected locations，
-# Path=*/auth/account/switch/*），App 切托管校区的 switch 响应体自动落盘为 JSON
-TRUSTEE_MIRROR_DIR = r'D:\code\token_list'
-# 平台每次成功拿到托管 token 后的本地缓存（兜底时与 Charles 取时间较近者）
-PLATFORM_TOKEN_CACHE = os.path.join(TRUSTEE_MIRROR_DIR, '_platform_cache.json')
+# ==================== 备用 token 来源（平台本地缓存） ====================
+# 平台自用数据目录（临时密码缓存也放在这里）
+TOKEN_CACHE_DIR = r'D:\code\token_list'
+# 平台每次成功拿到托管 token 后的本地缓存（自动切换失败时兜底复用）
+PLATFORM_TOKEN_CACHE = os.path.join(TOKEN_CACHE_DIR, '_platform_cache.json')
 
 
 # 平台成功拿到托管 token 后落盘缓存（写失败静默，不影响主流程）
@@ -84,66 +91,19 @@ def save_platform_token(tgt_iid, tgt_uid, token):
         pass
 
 
-# 从 Charles Mirror 落盘读指定托管身份「最后一次」switch 响应的 token
-# 返回 (token, 获取时间, mtime)；目录不存在 / 无匹配 / 解析失败一律静默返回 (None, None, None)
-def read_mirror_trustee_token(tgt_iid, tgt_uid):
-    if not os.path.isdir(TRUSTEE_MIRROR_DIR):
-        return None, None, None
-    best = None  # (mtime, token, 时间字符串)
-    for root, _dirs, files in os.walk(TRUSTEE_MIRROR_DIR):
-        for fname in files:
-            # 平台自用缓存文件（_ 开头）不是 Mirror 响应体，跳过；
-            # 其余按 URL 路径落盘、无扩展名，全部尝试解析
-            if fname.startswith('_'):
-                continue
-            fpath = os.path.join(root, fname)
-            try:
-                with open(fpath, 'r', encoding='utf-8') as f:
-                    data = json.load(f)
-            except (OSError, ValueError):
-                continue
-            if str(data.get('code')) != '0':
-                continue
-            user = data.get('user') or {}
-            if str(user.get('instId') or '') != str(tgt_iid) or str(user.get('userId') or '') != str(tgt_uid):
-                continue
-            token = data.get('token') or ''
-            if not token:
-                continue
-            try:
-                mtime = os.path.getmtime(fpath)
-            except OSError:
-                continue
-            if best is None or mtime > best[0]:
-                ts = datetime.fromtimestamp(mtime).strftime('%Y-%m-%d %H:%M:%S')
-                best = (mtime, token, ts)
-    if best:
-        return best[1], best[2], best[0]
-    return None, None, None
-
-
-# 兜底汇总：本地平台缓存 与 Charles Mirror，哪个时间近取哪个
-# 返回 (token, 来源, 获取时间)；都取不到返回 (None, None, None)
-def read_trustee_token_fallback(tgt_iid, tgt_uid):
-    candidates = []
-    # 本地平台缓存
+# 读平台缓存的托管 token：直调 switch 失败时兜底复用（非实时，只认平台自己写入的值）
+# 返回 (token, 缓存写入时间)；无缓存 / 读取失败返回 (None, None)
+def read_cached_platform_token(tgt_iid, tgt_uid):
     try:
         if os.path.exists(PLATFORM_TOKEN_CACHE):
             with open(PLATFORM_TOKEN_CACHE, 'r', encoding='utf-8') as f:
                 cache = json.load(f)
             rec = (cache or {}).get(f'{tgt_iid}:{tgt_uid}') or {}
             if rec.get('token'):
-                candidates.append((float(rec.get('mtime') or 0), rec['token'], '平台缓存', rec.get('time') or ''))
+                return rec['token'], rec.get('time') or ''
     except (OSError, ValueError):
         pass
-    # Charles Mirror
-    tok, ts, mtime = read_mirror_trustee_token(tgt_iid, tgt_uid)
-    if tok:
-        candidates.append((mtime, tok, 'Charles', ts))
-    if not candidates:
-        return None, None, None
-    _mtime, token, src, t = max(candidates, key=lambda x: x[0])
-    return token, src, t
+    return None, None
 
 
 # ==================== 托管 Token 获取链路（完整说明） ====================
@@ -239,8 +199,6 @@ def is_trustee_token(token, inst):
 # 登录策略：先用固定密码，失败再回落临时密码；oss 与移动端分开判断，互不影响
 FIXED_PASSWORDS = {
     'test': {
-        'adminqwqwqw': '111111',
-        'admincontent': '111111',
         'adminvswrr': 'Aa123456',
         'adminfmf': 'Aa123456',
         'adminttss': 'Aa111111',
@@ -252,6 +210,7 @@ FIXED_PASSWORDS = {
     },
     'prod': {
         'admincontent': 'LingShi_9896',
+        'adminlsllw': 'Aa123456',
     },
 }
 
@@ -420,6 +379,7 @@ def apply_dim_password(code, dim_base, token):
             headers={
                 'authorization': f'Bearer {token}',
                 'content-type': 'application/json;charset=UTF-8',
+                **_DIM_BROWSER_HEADERS,
             },
             verify=False,
             timeout=10,
@@ -447,9 +407,13 @@ def apply_dim_password(code, dim_base, token):
 # ==================== 临时密码本地缓存（规避 dim 申请接口限流） ====================
 # dim 的申请接口有频率限制（一天多次查询会报「获取密码过于频繁」），
 # 而临时密码在有效期内可反复登录 → 落盘缓存复用，只在过期/失效时才真正申请
-TEMP_PW_CACHE = os.path.join(TRUSTEE_MIRROR_DIR, '_temp_pw_cache.json')
+TEMP_PW_CACHE = os.path.join(TOKEN_CACHE_DIR, '_temp_pw_cache.json')
 # 缓存新鲜期：之内直接复用不碰 dim；超过则尝试重新申请（申请失败仍回落旧密码）
 TEMP_PW_TTL = 6 * 3600
+# 新申请的临时密码在认证中心有生效延迟（实测数分钟），立即登录易报“密码错误”，申请成功后先等一下再登录
+TEMP_PW_SETTLE_SECONDS = 20
+# 缓存密码登录失败时：缓存不足这个时长视为“可能尚未生效”不再重申（避免白耗申请次数与失败次数）
+TEMP_PW_FRESH_SECONDS = 5 * 60
 
 
 # 读缓存的临时密码，返回 (密码, 申请时间, 是否在新鲜期内)；无缓存返回 (None, None, False)
@@ -465,6 +429,19 @@ def read_temp_pw(env, username):
         return None, None, False
     fresh = (time.time() - float(rec.get('mtime') or 0)) < TEMP_PW_TTL
     return password, rec.get('time') or '', fresh
+
+
+# 缓存密码的年龄（秒）；无缓存返回 None
+def temp_pw_age(env, username):
+    try:
+        with open(TEMP_PW_CACHE, 'r', encoding='utf-8') as f:
+            cache = json.load(f)
+    except (OSError, ValueError):
+        return None
+    rec = (cache or {}).get(f'{env}:{username}') or {}
+    if not rec.get('password'):
+        return None
+    return time.time() - float(rec.get('mtime') or 0)
 
 
 # 申请成功后落盘缓存（目录不存在或写失败一律静默，不影响主流程）
@@ -507,6 +484,7 @@ def ensure_temp_password(username, env, dim_base, dim_token_getter, force=False)
             return cached, None, f'dim 申请失败（{e}），回落本地缓存（申请于 {ts}）', True
         return None, str(e), None, False
     save_temp_pw(env, username, password)
+    time.sleep(TEMP_PW_SETTLE_SECONDS)
     return password, None, '新申请', False
 
 
@@ -864,15 +842,26 @@ def _start_query(params, session, env, username):
         except ToolError as exc:
             state['login_errors'][system] = str(exc)
     if from_cache and not state['sessions']:
-        # 本地缓存的临时密码可能已失效：强制重申一次再登录
-        password = _account_password(state, username, force=True)[0]
-        payload = {'PasswordLoginArgu': {'loginKey': encode_login_param(username, password)}}
-        for system in ('app', 'oss') if extended else ('app',):
-            try:
-                body = _tool_auth(state, system, 'PUT', 'password/login', payload=payload, stage='密码登录')
-                state['sessions'][system] = _read_identity(body, username)
-            except ToolError as exc:
-                state['login_errors'][system] = str(exc)
+        # 缓存密码刚申请不久就登不上，多半是还没生效：重申拿到的是同一个新密码，白耗申请次数与失败次数
+        age = temp_pw_age(env, username)
+        if age is not None and age < TEMP_PW_FRESH_SECONDS:
+            state['warnings'].append(
+                f'临时密码 {int(age // 60)} 分钟前刚申请，可能尚未生效，请稍后重新查询；'
+                '稍后查询会复用同一密码，不会重复申请')
+        else:
+            # 本地缓存的临时密码可能已失效：强制重申一次再登录
+            password = _account_password(state, username, force=True)[0]
+            payload = {'PasswordLoginArgu': {'loginKey': encode_login_param(username, password)}}
+            for system in ('app', 'oss') if extended else ('app',):
+                try:
+                    body = _tool_auth(state, system, 'PUT', 'password/login', payload=payload, stage='密码登录')
+                    state['sessions'][system] = _read_identity(body, username)
+                except ToolError as exc:
+                    state['login_errors'][system] = str(exc)
+    elif not from_cache and not state['sessions'] and any(
+            '-13002' in error for error in state['login_errors'].values()):
+        state['warnings'].append(
+            '新申请的临时密码可能尚未生效（实测需数分钟），请稍后重新查询；稍后查询会复用同一密码，不会重复申请')
     # 本次实际使用的密码回显到页面，标明是固定密码还是 DIM 临时密码
     state['credential'] = {'label': '固定密码' if FIXED_PASSWORDS.get(env, {}).get(username) else '临时密码',
                            'value': password}
