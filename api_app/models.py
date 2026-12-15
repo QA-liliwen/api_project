@@ -209,3 +209,67 @@ class DB_TestAccount(models.Model):
 
     def __str__(self):
         return f"{self.env_id}_{self.role}_{self.username}"
+
+
+# 接口请求工具表（接口流 / api_flow）
+class DB_request_tools(models.Model):
+    name = models.CharField('工具名字', max_length=100, null=True, blank=True, default='新工具')
+    des = models.CharField('工具描述', max_length=200, null=True, blank=True, default='我是工具描述')
+    all_inputs = models.TextField('所有输入设置', null=True, blank=True, default='[]')
+    log = models.TextField('日志', default='')
+
+    class Meta:
+        verbose_name = '13_接口流工具表'
+        verbose_name_plural = '13_接口流工具表'
+
+    def __str__(self):
+        return str(self.name)
+
+
+# 接口工具全局变量表（接口流 / api_flow）
+class DB_request_PAR(models.Model):
+    name = models.CharField('名字', max_length=20, null=True, blank=True, default='')
+    code = models.CharField('代码', max_length=2000, null=True, blank=True, default='')
+
+    class Meta:
+        verbose_name = '14_接口流全局变量表'
+        verbose_name_plural = '14_接口流全局变量表'
+
+    def __str__(self):
+        return str(self.name)
+
+
+# 接口请求信息（接口流 / api_flow）
+class DB_request_steps(models.Model):
+    tool_id = models.CharField('所属工具id', max_length=10)
+    name = models.CharField('名字', max_length=100, null=True, blank=True, default='')
+    filter_id = models.CharField('过滤id', max_length=100, default='', blank=True, null=True)
+    method = models.CharField('类型：r-请求，s-sql，l-linux', max_length=10, null=True, blank=True, default='r')
+    ifdo = models.BooleanField('是否执行', default=True)
+    order = models.IntegerField('执行顺序')
+    delay_before = models.IntegerField('执行前延迟x秒', default=0)
+    delay_after = models.IntegerField('执行后延迟x秒', default=0)
+    docounts = models.IntegerField('执行次数', default=1)
+    retry = models.IntegerField('重试次数', default=0)
+    timeout = models.IntegerField('最大等待时间', default=60)
+    final_res_re = models.CharField('最终返回结果，正则', null=True, blank=True, max_length=200, default='')
+    # requests请求
+    request_method = models.CharField('请求方式', max_length=10, null=True, blank=True, default='get')
+    request_url = models.CharField('请求url', max_length=1000, null=True, blank=True, default='https://')
+    request_body = models.CharField('请求体', max_length=2000, null=True, blank=True, default='')
+    request_body_method = models.CharField('请求体类型', max_length=40, null=True, blank=True, default='form-data')
+    request_headers = models.CharField('请求头', max_length=1000, null=True, blank=True, default='{}')
+    request_sign = models.BooleanField('是否加密验签', default=False)
+    request_cert = models.BooleanField('是否带证书', default=False)
+    request_assert_str = models.CharField('request断言返回值-字符串', max_length=300, null=True, blank=True, default='')
+    request_extract_re = models.CharField('request提取-正则', max_length=300, null=True, blank=True, default='')
+    request_extract_path = models.CharField('request提取-路径', max_length=300, null=True, blank=True, default='')
+    request_proxy = models.BooleanField('是否加代理', default=False)
+    request_group = models.IntegerField('分组-登录态持久化', default=0)
+
+    class Meta:
+        verbose_name = '15_接口流步骤表'
+        verbose_name_plural = '15_接口流步骤表'
+
+    def __str__(self):
+        return str(self.name)

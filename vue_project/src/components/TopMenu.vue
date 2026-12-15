@@ -1,23 +1,26 @@
 <template>
-  <nav class="navbar navbar-expand-sm navbar-light border-bottom" style="padding: 0">
-    <div class="container-fluid">
+  <nav class="navbar navbar-expand-sm top-navbar" role="navigation">
+    <div class="container-fluid" style="padding: 0">
       <div class="collapse navbar-collapse" id="topMenuCollapse">
-        <ul class="navbar-nav" style="margin-left: 40px">
+        <ul class="navbar-nav" style="margin-left: 60px">
           <li class="nav-item" v-for="tag in first_tags" :key="tag.id">
-            <a class="nav-link" style="color: black;margin-right: 20px;font-size: 20px" href="#" @click.prevent="select_tag(tag)"
+            <a class="nav-link" href="#" @click.prevent="select_tag(tag)"
              :class="{active: String(tag.id) === active_tag_id}">{{ tag.name }}</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link" style="color: black;margin-right: 20px;font-size: 20px" href="#" @click.prevent="$router.push('/interfaces/')"
+            <a class="nav-link" href="#" @click.prevent="go_path('/interfaces/')"
              :class="{active: $route.path === '/interfaces/'}">接口列表</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link" style="color: black;margin-right: 20px;font-size: 20px" href="#" @click.prevent="$router.push('/run_results/')"
+            <a class="nav-link" href="#" @click.prevent="go_path('/run_results/')"
              :class="{active: $route.path === '/run_results/'}">测试结果</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link" style="color: black;margin-right: 20px;font-size: 20px" href="#" @click.prevent="$router.push('/tools/')"
+            <a class="nav-link" href="#" @click.prevent="go_tools()"
              :class="{active: $route.path.indexOf('/tools/') === 0}">工具箱</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="/request_tools/">接口流</a>
           </li>
         </ul>
         <ul class="navbar-nav ms-auto">
@@ -54,6 +57,16 @@
                 if (this.$route.path !== path) {
                     this.$router.push(path)
                 }
+            },
+            go_path(path){
+                if (this.$route.path !== path) {
+                    this.$router.push(path)
+                }
+            },
+            go_tools(){
+                if (this.$route.path.indexOf('/tools/') !== 0) {
+                    this.$router.push('/tools/')
+                }
             }
         },
         watch: {
@@ -65,9 +78,40 @@
 </script>
 
 <style scoped>
-    .nav-link.active {
-        color: #0d6efd !important;
-        border-bottom: 2px solid #0d6efd;
+    .top-navbar {
+        font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+        background-color: #f8f8f8;
+        border: 1px solid #e7e7e7;
+        border-radius: 4px;
+        min-height: 50px;
+        padding: 0;
+        margin-bottom: 0;
+        text-align: left;
+    }
+    .top-navbar.navbar-expand-sm .navbar-nav .nav-link {
+        color: #777;
+        font-size: 14px;
+        font-weight: 400;
+        line-height: 20px;
+        padding: 15px 15px;
+        transition: none;
+        outline: none;
+        box-shadow: none;
+    }
+    .top-navbar.navbar-expand-sm .navbar-nav .nav-link:hover,
+    .top-navbar.navbar-expand-sm .navbar-nav .nav-link:focus {
+        color: #333;
+        background-color: transparent;
+        outline: none;
+        box-shadow: none;
+    }
+    .top-navbar.navbar-expand-sm .navbar-nav .nav-link.active,
+    .top-navbar.navbar-expand-sm .navbar-nav .nav-link.active:hover,
+    .top-navbar.navbar-expand-sm .navbar-nav .nav-link.active:focus {
+        color: #555;
+        background-color: #e7e7e7;
+        outline: none;
+        box-shadow: none;
     }
 </style>
 

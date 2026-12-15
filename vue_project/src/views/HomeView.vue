@@ -1,6 +1,5 @@
 <template>
   <div class="home">
-    <TopMenu></TopMenu>
     <div class="d-flex">
       <div class="p-2" style="width: 20%">
         <SideMenu @upSecond="upSecond"></SideMenu>
@@ -16,7 +15,6 @@
 </template>
 
 <script>
-import TopMenu from '../components/TopMenu.vue'
 import SideMenu from '../components/api_test/SideMenu.vue'
 import TestItemList from '../components/api_test/TestItemList.vue'
 import RunList from '../components/api_test/RunList.vue'
@@ -24,7 +22,6 @@ import RunList from '../components/api_test/RunList.vue'
 export default {
   name: 'HomeView',
   components: {
-    TopMenu,
     SideMenu,
     TestItemList,
     RunList

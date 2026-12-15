@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Title</title>
+</head>
+<style>
+    .input.placeholder{
+        color: black;
+    }
+</style>
+<body>
+
+<div id='request_data' class="edit_css" style="display: none">
+    <form name="step_form" id="step_form" role="form" action="" method="post">
+        <div style="position: absolute;">
+            <div>
+                <span class="request_set">工具标题：</span>
+                <input readonly id="tool_name1" style="border-width: 0px">
+            </div>
+            <div class="top_30" style="width: 350px">
+                <span class="request_set">工具描述：</span>
+                <input readonly id="tool_des1" style="border-width: 0px">
+            </div>
+            <div class="top_30">
+                <span class="request_set">接口名称：</span>
+                <input name="name">
+            </div>
+            <div class="top_30">
+                <span class="request_set">过滤id：</span>
+                <input name="filter_id" placeholder="依据单选框filter_id过滤">
+            </div>
+            <div class="top_30">
+                <span class="request_set">是否执行：</span>
+                <input type="checkbox" name="ifdo" style="width: 18px;height: 18px">
+            </div>
+            <div class="top_30">
+                <span class="request_set">执行顺序：</span>
+                <input name="order" type="number" min="0">
+            </div>
+            <div class="top_30">
+                <span class="request_set">执行前延迟x秒：</span>
+                <input name="delay_before" type="number" min="0">
+            </div>
+            <div class="top_30">
+                <span class="request_set">执行后延迟x秒：</span>
+                <input name="delay_after" type="number" min="0">
+            </div>
+            <div class="top_30">
+                <span class="request_set">执行次数：</span>
+                <input name="docounts" type="number" min="1">
+            </div>
+            <div class="top_30">
+                <span class="request_set">重试次数：</span>
+                <input name="retry" type="number" min="0">
+            </div>
+            <div class="top_30">
+                <span class="request_set">最大等待时间：</span>
+                <input name="timeout" type="number" min="0">
+            </div>
+            <div class="top_30">
+                <span class="request_set">最终返回结果-正则：</span>
+            </div>
+            <textarea name="final_res_re" style="width: 348px;height: 122px"></textarea>
+        </div>
+
+        <div style="position: absolute;margin-left: 380px;margin-top: -10px;width: 1px;height: 800px;background-color: black"></div>
+
+        <div>
+            <div style="margin-left: 410px;position: absolute;overflow-y: auto">
+                <select class='form-control' style="width: 130px;height:38px;font-size: large;border-radius:8px 0px 0px 8px;border:1px solid #7b7b7b" name="request_method">
+                    <option value="get" style="color: green">GET</option>
+                    <option value="post" style="color: #8a8a00;">POST</option>
+{#                    <option value="put" style="color: blue">PUT</option>#}
+{#                    <option value="patch" style="color: purple">PATCH</option>#}
+{#                    <option value="delete" style="color: orange">DELETE</option>#}
+{#                    <option value="head" style="color: green">HEAD</option>#}
+{#                    <option value="options" style="color: purple">OPTIONS</option>#}
+                </select>
+            </div>
+            <div style="margin-left: 539px;position: absolute;overflow-y: auto;">
+                <input style="width: 600px;height:38px;font-size: large;border-radius:0px 8px 8px 0px;border:1px solid #7b7b7b" name="request_url">
+            </div>
+            <div style="margin-left: 1235px">
+                <button type="submit" class="btn btn-success" style="margin-top: 3px">保存</button>
+                <button type="button" id="request_tools_del_step" onclick="" class="btn btn-danger" style="margin-left: 5px;margin-top: 3px">删除</button>
+            </div>
+        </div>
+        <div style="margin-left: 410px;position: absolute;overflow-y: auto">
+            <div class="top_30">
+                <span class="request_set">请求头：</span>
+                <input style="width: 800px" name="request_headers">
+            </div>
+            <div class="top_30">
+                <span class="request_set">请求体：</span>
+                <input style="width: 800px" name="request_body">
+            </div>
+            <div class="top_30">
+                <span class="request_set">请求体类型：</span>
+                <input style="width: 800px" name="request_body_method">
+            </div>
+            <div class="top_30">
+                <span class="request_set">Request断言返回值-字符串：</span>
+                <input style="width: 731px" name="request_assert_str">
+            </div>
+            <div class="top_30">
+                <span class="request_set">Request提取-正则：</span>
+                <input style="width: 795px" name="request_extract_re">
+            </div>
+            <div class="top_30">
+                <span class="request_set">Request提取-路径：</span>
+                <input style="width: 795px" name="request_extract_path">
+            </div>
+        </div>
+    </form>
+    <div style="margin-left: 387px;margin-top: 380px;position: absolute;overflow-y: auto;">
+        <textarea readonly id="variable_log" style="width: 424px;height: 368px;margin-left: 24px;"></textarea>
+    </div>
+    <div style="margin-left: 860px;margin-top: 380px;position: absolute;overflow-y: auto";>
+        <iframe id="run_iframe" src="/set_tools_test/{{ tool.id }}/" width="580" height="368"></iframe>
+    </div>
+</div>
+
+
+<script>
+    function open_step_edit_div(step_id) {
+        document.getElementById('variable_data').style.display='none';
+        document.getElementById('request_data').style.display='block';
+        // 清空数据
+        document.getElementById('step_form').reset()
+        // 给表单设置好请求路由action
+        document.getElementById('step_form').action = '/request_tools_save_step/'+step_id+'/'
+        // 填充新数据
+        $.get('/request_tools_get_step/',{
+            'step_id':step_id
+        },function (ret){
+            // 填充
+            // console.log(ret)
+            show_step(ret)
+        })
+        // 给删除按钮指定onclick
+        document.getElementById('request_tools_del_step').onclick = function (){
+            document.location.href = '/request_tools_del_step/'+step_id+'/'
+        }
+        document.getElementById('tool_name1').value='{{ tool.name }}';
+        document.getElementById('tool_des1').value='{{ tool.des }}';
+        // 展示当前步骤可用变量
+        $.get('/request_tools_get_variable_log/',{
+            "step_id":step_id
+        },function (ret){
+            $('#variable_log').val(ret)
+        })
+    }
+    function show_step(ret){
+        for(var key in ret.res){
+            var step_val = ret.res[key]
+            try{
+                document.getElementsByName(key)[0].value = step_val// 自动填充input text
+                $('input:checkbox[name="'+key+'"]').attr('checked',step_val)// 自动填充input checkbox
+                $('input:radio[name="'+key+'"][value="'+step_val+'"]').attr('checked','true')// 自动填充input radio
+            }catch{
+                // console.log(key)
+            }
+        }
+    }
+</script>
+</body>
+</html>

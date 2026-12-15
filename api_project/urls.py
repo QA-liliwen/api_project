@@ -21,6 +21,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from api_app.views_test_item import *
 from api_app.view_tools_item import *
+from api_app.api_flow.views_request_tools import *
 
 
 # 前端入口不缓存：构建产物文件名带哈希，入口若被浏览器缓存会一直加载旧版本脚本
@@ -57,6 +58,31 @@ urlpatterns = [
 
     path('get_tools/', get_tools),  # 工具箱工具列表
     path('run_tool/', run_tool),  # 工具统一执行入口
+
+    # api_flow（接口流 / 原数据工厂）
+    path('change_par/', change_par),  # 修改全局变量，用于测试
+    path('request_tools/', request_tools),  # 接口工具首页
+    path('save_tools/', save_tools),  # 新建工具
+    re_path('del_tools/(?P<id>.+)/', del_tools),  # 删除工具
+    re_path('run_tools/(?P<id>.+)/', run_tools),  # 进入运行工具页
+    re_path('set_tools/(?P<id>.+)/', set_tools),  # 进入编辑工具页
+    path('request_tools_save_NameAndDes/', request_tools_save_NameAndDes),  # 保存工具标题和描述
+    path('request_tools_add_input/', request_tools_add_input),  # 增加一个输入all_inputs
+    path('get_request_tools_all_inputs/', get_request_tools_all_inputs),  # 获取输入all_inputs
+    path('request_tools_save_input/', request_tools_save_input),  # 保存一个输入all_inputs
+    path('request_tools_del_input/', request_tools_del_input),  # 删除一个输入all_inputs
+    path('request_tools_get_step/', request_tools_get_step),  # 获取步骤数据
+    re_path('request_tools_add_step/(?P<tid>.*)/', request_tools_add_step),  # 增加步骤
+    re_path('request_tools_save_step/(?P<sid>.*)/', request_tools_save_step),  # 保存步骤数据
+    re_path('request_tools_del_step/(?P<sid>.*)/', request_tools_del_step),  # 删除步骤
+    re_path('set_tools_test/(?P<id>.+)/', set_tools_test),  # 进入数据工具页
+    path('request_tools_get_log/', request_tools_get_log),  # 数据工具页 - 获取日志
+    re_path('request_tools_del_log/(?P<tid>.*)/', request_tools_del_log),  # 数据工具页 - 删除日志
+    path('request_tools_get_variable_log/', request_tools_get_variable_log),  # 数据工具页 - 获取步骤可用变量
+    path('tools_tool/tool_recheck_play/', tool_recheck_play),  # 数据工具页 - 运行正则检查工具
+    path('tools_tool/tool_diff_play/', tool_diff_play),  # 数据工具页 - diff_json工具
+    path('tools_run/', tools_run),  # 执行diy工具
+    path('request_help/', request_help),  # 教程页
 
     re_path(r'^.*$', spa_index),  # Vue 前端路由兜底
 ]
