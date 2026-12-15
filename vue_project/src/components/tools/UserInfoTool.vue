@@ -210,7 +210,7 @@
         position: sticky;
         top: 0;
         z-index: 1030;
-        background-color: #fff;
+        background-color: #f8f8f8;
     }
 </style>
 

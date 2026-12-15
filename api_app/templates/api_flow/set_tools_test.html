@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Title</title>
+<link rel="stylesheet" href="https://cdn.staticfile.org/twitter-bootstrap/3.3.7/css/bootstrap.min.css">
+<script src="/static/js/jquery.js"></script>
+<script src="/static/js/bootstrap.js"></script>
+</head>
+<style>
+    .my_btn{
+        margin-top: 15px;
+        background-color: #f8f8f8;
+        border-bottom-width: 0px;
+        padding-bottom: 8px;
+        border-radius:4px 4px 0px 0px;
+        border-color: #f8f8f8; 
+        width: 100px;
+    }
+</style>
+<body>
+<div style="background-color: #f8f8f8;width: 360px;height: 50px;margin-top: -10px;margin-left: 24px">
+        <ul class="nav navbar-nav" style="margin-left: 30px;">
+            <li style="position: absolute">
+                <button class="btn btn-default my_btn" onclick="test_re()" id="test_re" style="background-color: white">正则检查</button>
+            </li>
+            <li style="position: absolute;left:154px">
+                <button class="btn btn-default my_btn" onclick="test_json()" id="test_json">新旧json比对</button>
+            </li>
+            <li style="position: absolute;left:254px">
+                <button class="btn btn-default my_btn" onclick="test_test()" id="test_test">草纸</button>
+            </li>
+        </ul>
+</div>
+<script>
+    function rest_page(){
+        document.getElementById('test_re_').style.display='none';
+        document.getElementById('test_json_').style.display='none';
+        document.getElementById('test_test_').style.display='none';
+        document.getElementById('test_re').style.backgroundColor='#f8f8f8';
+        document.getElementById('test_json').style.backgroundColor='#f8f8f8';
+        document.getElementById('test_test').style.backgroundColor='#f8f8f8';
+    }
+    function test_re(){
+        rest_page()
+        document.getElementById('test_re').style.backgroundColor='white'
+        document.getElementById('test_re_').style.display='block'
+    }
+    function test_json(){
+        rest_page()
+        document.getElementById('test_json').style.backgroundColor='white'
+        document.getElementById('test_json_').style.display='block'
+    }
+    function test_test(){
+        rest_page()
+        document.getElementById('test_test').style.backgroundColor='white'
+        document.getElementById('test_test_').style.display='block'
+    }
+</script>
+
+<div id="test_re_" style="margin-top: 15px">
+    <button class="btn btn-default" style="margin-bottom: 4px;margin-left: 480px;margin-top: -50px;position: absolute" onclick="tool_recheck_play()">运行</button>
+    <textarea id="tool_recheck_expression" style="width: 510px;height: 90px;margin-left: 24px;" placeholder="正则表达式"></textarea><br>
+    <textarea id="tool_recheck_old" style="width: 510px;height: 90px;margin-left: 24px;" placeholder="原始字符串"></textarea><br>
+    <textarea id="tool_recheck_res" style="width: 510px;height: 90px;margin-left: 24px;" placeholder="提取结果"></textarea>
+</div>
+<script>
+    function tool_recheck_play(){
+        $.get('/tools_tool/tool_recheck_play/',{
+            "tool_recheck_expression":$('#tool_recheck_expression').val(),
+            "tool_recheck_old":$('#tool_recheck_old').val()
+        },function (ret){
+            $('#tool_recheck_res').val(ret)
+        })
+    }
+</script>
+<div id="test_json_" style="display: none;margin-top: 15px">
+    <button class="btn btn-default" style="margin-bottom: 4px;margin-left: 480px;margin-top: -50px;position: absolute" onclick="tool_diff_play()">运行</button>
+    <textarea id="tool_diff_old" style="width: 510px;height: 90px;margin-left: 24px;" placeholder="旧json"></textarea><br>
+    <textarea id="tool_diff_new" style="width: 510px;height: 90px;margin-left: 24px;" placeholder="新json"></textarea><br>
+    <textarea id="tool_diff_res" style="width: 510px;height: 90px;margin-left: 24px;" placeholder="对比结果"></textarea>
+</div>
+<script>
+    function tool_diff_play(){
+        $.get("/tools_tool/tool_diff_play/",{
+            "tool_diff_old":$('#tool_diff_old').val(),
+            "tool_diff_new":$('#tool_diff_new').val()
+        },function (ret){
+            $('#tool_diff_res').val(ret)
+        })
+    }
+</script>
+<div id="test_test_" style="display: none;margin-top: 15px">
+    <textarea style="width: 520px;height: 260px;margin-left: 24px;" placeholder="暂存数据"></textarea>
+</div>
+
+</body>
+</html>

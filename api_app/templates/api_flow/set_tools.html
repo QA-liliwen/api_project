@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>接口工具-{{ tool.name }}</title>
+    <link rel="shortcut icon" href="https://www.shinnytech.com/wp-content/uploads/cropped-%E4%BF%A1%E6%98%93-0-270x270.png">
+    <link rel="stylesheet" href="https://cdn.staticfile.org/twitter-bootstrap/3.3.7/css/bootstrap.min.css">
+	<script src="/static/js/jquery.js"></script>
+	<script src="/static/js/bootstrap.js"></script>
+    <style>
+        .edit_css{
+            font-size: medium;
+            margin-left: 390px;
+            margin-top: 40px;
+        }
+        .list_btn{
+            font-size: large;
+            height: 40px;
+            width: 300px;
+            margin-top: 10px;
+            background-color: #ebf1f8
+        }
+        .blue_btn{
+            background-color: #ebf1f8
+        }
+        .set_btn{
+            float: right;
+            margin-right: 28px;
+            margin-top: -6px;
+        }
+        .top_30{
+            margin-top: 30px
+        }
+        .request_set{
+            display:-moz-inline-box; display:inline-block;min-width:140px;
+        }
+    </style>
+</head>
+
+{% include 'api_flow/top_menu.html' %}
+
+{# 步骤列表 #}
+<div style="width: 342px;left: 20px;padding: 10px;position: absolute">
+    <button type="button" class="btn btn-default" onclick="document.location.href='/request_tools/'">返回一下</button>
+    <button type="button" class="btn btn-default" onclick="document.location.href='/request_help/'" style="margin-left: 22px">创建教程</button>
+    <button type="button" class="btn btn-default" onclick="run_tools({{ tool.id }})" style="margin-left: 22px">执行工具</button><br><br>
+    <button id="run_btn" onclick="variable_btn()" class="btn btn-default list_btn">用户数据</button><br>
+    <div style="margin-top: 25px;overflow-y: auto;width: 300px;height: 1px;background-color: black"></div>
+    <h4 style="margin-top: 25px">接口列表：<a href="/request_tools_add_step/{{ tool.id }}/"><span style="font-size: xx-small">增加接口</span></a> </h4>
+    {% for i in request_steps %}
+        <button id="run_btn" onclick="open_step_edit_div({{ i.id }})" class="btn btn-default list_btn">{{ i.name }}</button><br>
+    {% endfor %}
+    <div style="margin-top: 25px;overflow-y: auto;width: 300px;height: 1px;background-color: black"></div>
+    <h4 style="margin-top: 25px">日志信息：<a href="/request_tools_del_log/{{ tool.id }}/"><span style="font-size: xx-small">清空日志</span></a> </h4>
+    <textarea readonly id="test_log" style="width: 300px;height: 181px"></textarea><br>
+</div>
+
+
+<script>
+    function variable_btn(){
+        document.getElementById('variable_data').style.display='block';
+        document.getElementById('request_data').style.display='none';
+    }
+    function run_tools(id) {
+        // console.log('run_tools - ' + id)
+        var iframe = document.getElementById("run_iframe1");
+        iframe.src = "/run_tools/" + id + "/";
+        document.getElementById('run_tools').style.display = 'block'
+    }
+</script>
+
+<div style="margin-left: 360px;margin-top: 10px;position: absolute;overflow-y: auto;width: 1px;height: 800px;background-color: black"></div>
+
+<div id="variable_data">
+    <div name="edit_1" class="edit_css">
+        工具标题：<input id="tool_name" type="text" style="width: 250px;height: 30px" value="{{ tool.name }}" placeholder="工具标题:"> &#12288;
+        工具描述：<input id="tool_des" type="text" style="width: 600px;height: 30px" value="{{ tool.des }}" placeholder="工具描述:"> &#12288;
+        <button class="btn btn-default" onclick="save_NameAndDes()" style="margin-left: 15px;color: green">保存</button>
+        <button type="button" class="btn btn-default" onclick="admin_btn({{ tool.id }})" style="margin-left: 206px">后台</button>
+    </div>
+
+    {# 编辑模式-具体输入展示 #}
+    <div name="edit_1" class="edit_css" id="edit_1_inputs" style="width: -webkit-calc(100% - 500px)"></div>
+
+    <div name="edit_1"  class="edit_css" style=" margin-left: 290px;text-align: center">
+        <div class="box">
+            <div class="btn-group" style="margin: 2px">
+                <button type="button" onclick="add_input('text')" class="btn btn-default blue_btn" style="margin-right: 5px">添加输入框</button>
+                <button type="button" onclick="add_input('radio')" class="btn btn-default blue_btn" style="margin-right: 5px">添加单选</button>
+                <button type="button" onclick="add_input('checkbox')" class="btn btn-default blue_btn" style="margin-right: 5px">添加多选</button>
+                <button type="button" onclick="add_input('select')" class="btn btn-default blue_btn">添加下拉列表</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function save_NameAndDes(){
+        $.get('/request_tools_save_NameAndDes/',{
+            'tool_id':{{ tool.id }},
+            'tool_name':$('#tool_name').val(),
+            'tool_des':$('#tool_des').val()
+        },function (ret){
+            alert('保存成功 ! ')
+        })
+    }
+    function admin_btn(id){
+        window.open("/admin/api_app/db_request_tools/" + id + "/change/", "_blank");
+    }
+    function add_input(which){
+        $.get('/request_tools_add_input/',{
+            "tool_id":'{{ tool.id }}',
+            "which":which
+        },function (ret){
+            show_all_inputs()
+        })
+    }
+    function show_all_inputs(){
+        $.get('/get_request_tools_all_inputs/',{
+            "tool_id":'{{ tool.id }}'
+        },function (ret){
+            var all_inputs = ret.all_inputs
+            // console.log(all_inputs)
+            var edit_1_inputs = document.getElementById('edit_1_inputs')
+            edit_1_inputs.innerHTML = ''
+            for(var i=0;i<all_inputs.length;i++) {
+                edit_1_inputs.appendChild(document.createElement('br'))
+                edit_1_inputs.appendChild(document.createElement('br'))
+                var s1_edit = document.createElement('span')
+                    s1_edit.innerText = '变量名：' + all_inputs[i].par_name + ' '
+                var s2_edit = document.createElement('textarea')
+                    s2_edit.style="word-break:break-all;"
+                    s2_edit.value = JSON.stringify(all_inputs[i])
+                    s2_edit.style.width = '1393px'
+                    s2_edit.style.height = '80px'
+                    s2_edit.wrap = 'hard'
+                    s2_edit.id = 's2_input_'+ i.toString()
+                var s3_edit = document.createElement('button')
+                    s3_edit.innerText = '保存'
+                    s3_edit.style.color = 'green'
+                    s3_edit.className = 'btn btn-default set_btn'
+                // 由于遍历前端组件的id没法直接获取，所有生成一个自定义的属性用于存储id，饭后在onclick中调用函数传参
+                    s3_edit.displayid = i.toString()
+                    s3_edit.onclick = function (){
+                        save_input(this.displayid)
+                    }
+                var s4_edit = document.createElement('button')
+                    s4_edit.innerText = '删除'
+                    s4_edit.style.color = 'red'
+                    s4_edit.className = 'btn btn-default set_btn'
+                    s4_edit.displayid = i.toString()
+                    s4_edit.onclick = function (){
+                        del_input(this.displayid)
+                    }
+                edit_1_inputs.appendChild(s1_edit)
+                edit_1_inputs.appendChild(s4_edit)
+                edit_1_inputs.appendChild(s3_edit)
+                edit_1_inputs.appendChild(document.createElement('br'))
+                edit_1_inputs.appendChild(document.createElement('br'))
+                edit_1_inputs.appendChild(s2_edit)
+            }
+        })
+        // 展示日志
+        $.get('/request_tools_get_log/',{
+            'tool_id':'{{ tool.id }}'
+        },function (ret){
+            // console.log(ret)
+            $('#test_log').val(ret)
+        })
+    }show_all_inputs()
+    function save_input(input_index){
+        var s2_input = document.getElementById('s2_input_'+input_index.toString()).value
+        $.get('/request_tools_save_input/',{
+            "tool_id":"{{ tool.id }}",
+            "input_index":input_index,
+            "s2_input":s2_input
+        },function (ret){
+            show_all_inputs()
+        })
+    }
+    function del_input(input_index){
+        $.get('/request_tools_del_input/',{
+            "tool_id":"{{ tool.id }}",
+            "input_index":input_index
+        },function (ret){
+            show_all_inputs()
+        })
+    }
+</script>
+
+{% include 'api_flow/set_tools_edit.html' %}
+
+<div id="run_tools" style="display: none;">
+    <div style="position: fixed;text-align: center;top:18%;left: 390px;">
+        <iframe id="run_iframe1" src="about:blank" width="1150" height="600" style="border-color:black"></iframe>
+    </div>
+    <div style="position: absolute;top:180px;left: 1490px">
+        <button style="border: 1px solid gray;height: 30px;width: 30px;background-color: #ffabab" onclick="document.location.reload()">X</button>
+    </div>
+</div>
+</body>
+</html>

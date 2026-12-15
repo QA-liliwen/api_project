@@ -1,6 +1,5 @@
 <template>
   <div>
-    <TopMenu></TopMenu>
     <ToolSideMenu @upTools="on_tools"></ToolSideMenu>
     <div class="tool-content">
       <div v-if="current_tool" style="margin-bottom: 15px">
@@ -17,14 +16,12 @@
 </template>
 
 <script>
-import TopMenu from '../components/TopMenu.vue'
 import ToolSideMenu from '../components/ToolSideMenu.vue'
 import TOOL_COMPONENTS from '../components/tools/index.js'
 
 export default {
   name: 'ToolsView',
   components: {
-    TopMenu,
     ToolSideMenu,
     // 映射表里的工具组件按 tool_key 作为组件名注册，异步加载
     ...TOOL_COMPONENTS

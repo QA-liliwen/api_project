@@ -9,6 +9,9 @@ admin.site.register(DB_Domain)
 admin.site.register(DB_Env)
 admin.site.register(DB_HeaderTemplate)
 admin.site.register(DB_TestAccount)
+admin.site.register(DB_request_tools)
+admin.site.register(DB_request_PAR)
+admin.site.register(DB_request_steps)
 
 @admin.register(DB_run_result)
 class DBRunResultAdmin(admin.ModelAdmin):
