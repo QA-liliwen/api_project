@@ -144,6 +144,22 @@ class DB_Env(models.Model):
         return f"{self.name} {self.env}"
 
 
+# 测试账号（按 环境+角色 维护映射；执行时按 环境+角色 解析用户名，批量获取 token）
+class DB_TestAccount(models.Model):
+    env = models.ForeignKey('DB_Env', verbose_name='测试环境', on_delete=models.SET_NULL, null=True, blank=True)
+    role = models.CharField('角色', max_length=50, default='')
+    username = models.CharField('测试用户名', max_length=100)
+    is_del = models.BooleanField('是否删除', default=False)
+
+    class Meta:
+        verbose_name = '08_测试账号表'
+        verbose_name_plural = '08_测试账号表'
+        unique_together = ('env', 'role')
+
+    def __str__(self):
+        return f"{self.env_id}_{self.role}_{self.username}"
+
+
 # 请求头模板
 class DB_HeaderTemplate(models.Model):
     name = models.CharField('请求头模板名称', null=True, blank=True, max_length=100)
@@ -195,41 +211,71 @@ class DB_Tool(models.Model):
         return f"{self.id} {self.name} ({self.tool_key})"
 
 
-# 测试账号（按 环境+角色 维护映射；执行时按 环境+角色 解析用户名，批量获取 token）
-class DB_TestAccount(models.Model):
-    env = models.ForeignKey('DB_Env', verbose_name='测试环境', on_delete=models.SET_NULL, null=True, blank=True)
-    role = models.CharField('角色', max_length=50, default='')
-    username = models.CharField('测试用户名', max_length=100)
-    is_del = models.BooleanField('是否删除', default=False)
-
-    class Meta:
-        verbose_name = '12_测试账号表'
-        verbose_name_plural = '12_测试账号表'
-        unique_together = ('env', 'role')
-
-    def __str__(self):
-        return f"{self.env_id}_{self.role}_{self.username}"
-
-
 # 接口请求工具表（接口流 / api_flow）
 class DB_request_tools(models.Model):
-    name = models.CharField('工具名字', max_length=100, null=True, blank=True, default='新工具')
-    des = models.CharField('工具描述', max_length=200, null=True, blank=True, default='我是工具描述')
-    all_inputs = models.TextField('所有输入设置', null=True, blank=True, default='[]')
-    log = models.TextField('日志', default='')
+    name = models.CharField('工具名字', max_length=200, default='新工具')
+    des = models.TextField('工具描述', blank=True, default='')
+    category = models.CharField('分类', max_length=50, blank=True, default='')
+    all_inputs = models.JSONField('所有输入设置', default=list, blank=True)
+    is_del = models.BooleanField('是否删除', default=False)
+    created_at = models.DateTimeField('创建时间', auto_now_add=True)
+    updated_at = models.DateTimeField('更新时间', auto_now=True)
 
     class Meta:
-        verbose_name = '13_接口流工具表'
-        verbose_name_plural = '13_接口流工具表'
+        verbose_name = '12_接口流工具表'
+        verbose_name_plural = '12_接口流工具表'
 
     def __str__(self):
         return str(self.name)
 
 
+# 接口请求信息（接口流 / api_flow）
+class DB_request_steps(models.Model):
+    tool = models.ForeignKey(
+        'DB_request_tools',
+        verbose_name='所属工具',
+        on_delete=models.CASCADE,
+        related_name='steps',
+    )
+    name = models.CharField('步骤名称', max_length=200, blank=True, default='')
+    filter_id = models.CharField('过滤id', max_length=100, blank=True, default='')
+    method = models.CharField('步骤类型', max_length=10, blank=True, default='r')
+    ifdo = models.BooleanField('是否执行', default=True)
+    order = models.IntegerField('执行顺序', default=10)
+    delay_before = models.IntegerField('执行前延迟(秒)', default=0)
+    delay_after = models.IntegerField('执行后延迟(秒)', default=0)
+    docounts = models.IntegerField('执行次数', default=1)
+    retry = models.IntegerField('重试次数', default=0)
+    timeout = models.IntegerField('最大等待时间(秒)', default=60)
+    # HTTP 请求配置
+    request_method = models.CharField('请求方式', max_length=10, blank=True, default='GET')
+    request_url = models.TextField('请求URL', blank=True, default='https://')
+    request_headers = models.TextField('请求头', blank=True, default='{}')
+    request_body_method = models.CharField('请求体类型', max_length=40, blank=True, default='raw_json')
+    request_body = models.TextField('请求体', blank=True, default='')
+    request_assert_str = models.TextField('响应断言字符串', blank=True, default='')
+    extract_rules = models.JSONField('步骤提取规则', default=list, blank=True)
+    final_extract_rules = models.JSONField('最终产出提取规则', default=list, blank=True)
+    request_group = models.IntegerField('分组-登录态持久化', default=0)
+    request_sign = models.BooleanField('是否加密验签', default=False)
+    request_cert = models.BooleanField('是否带证书', default=False)
+    request_proxy = models.BooleanField('是否加代理', default=False)
+
+    class Meta:
+        verbose_name = '13_接口流步骤表'
+        verbose_name_plural = '13_接口流步骤表'
+        ordering = ['order', 'id']
+
+    def __str__(self):
+        return f"[{self.tool_id}] {self.order}_{self.name}"
+
+
 # 接口工具全局变量表（接口流 / api_flow）
 class DB_request_PAR(models.Model):
-    name = models.CharField('名字', max_length=20, null=True, blank=True, default='')
-    code = models.CharField('代码', max_length=2000, null=True, blank=True, default='')
+    name = models.CharField('变量名', max_length=100, unique=True)
+    code = models.TextField('变量值', blank=True, default='')
+    description = models.CharField('说明', max_length=200, blank=True, default='')
+    updated_at = models.DateTimeField('更新时间', auto_now=True)
 
     class Meta:
         verbose_name = '14_接口流全局变量表'
@@ -239,37 +285,42 @@ class DB_request_PAR(models.Model):
         return str(self.name)
 
 
-# 接口请求信息（接口流 / api_flow）
-class DB_request_steps(models.Model):
-    tool_id = models.CharField('所属工具id', max_length=10)
-    name = models.CharField('名字', max_length=100, null=True, blank=True, default='')
-    filter_id = models.CharField('过滤id', max_length=100, default='', blank=True, null=True)
-    method = models.CharField('类型：r-请求，s-sql，l-linux', max_length=10, null=True, blank=True, default='r')
-    ifdo = models.BooleanField('是否执行', default=True)
-    order = models.IntegerField('执行顺序')
-    delay_before = models.IntegerField('执行前延迟x秒', default=0)
-    delay_after = models.IntegerField('执行后延迟x秒', default=0)
-    docounts = models.IntegerField('执行次数', default=1)
-    retry = models.IntegerField('重试次数', default=0)
-    timeout = models.IntegerField('最大等待时间', default=60)
-    final_res_re = models.CharField('最终返回结果，正则', null=True, blank=True, max_length=200, default='')
-    # requests请求
-    request_method = models.CharField('请求方式', max_length=10, null=True, blank=True, default='get')
-    request_url = models.CharField('请求url', max_length=1000, null=True, blank=True, default='https://')
-    request_body = models.CharField('请求体', max_length=2000, null=True, blank=True, default='')
-    request_body_method = models.CharField('请求体类型', max_length=40, null=True, blank=True, default='form-data')
-    request_headers = models.CharField('请求头', max_length=1000, null=True, blank=True, default='{}')
-    request_sign = models.BooleanField('是否加密验签', default=False)
-    request_cert = models.BooleanField('是否带证书', default=False)
-    request_assert_str = models.CharField('request断言返回值-字符串', max_length=300, null=True, blank=True, default='')
-    request_extract_re = models.CharField('request提取-正则', max_length=300, null=True, blank=True, default='')
-    request_extract_path = models.CharField('request提取-路径', max_length=300, null=True, blank=True, default='')
-    request_proxy = models.BooleanField('是否加代理', default=False)
-    request_group = models.IntegerField('分组-登录态持久化', default=0)
+# 接口流运行日志表（接口流 / api_flow）
+class DB_request_run_log(models.Model):
+    tool = models.ForeignKey(
+        'DB_request_tools',
+        verbose_name='所属工具',
+        on_delete=models.CASCADE,
+        related_name='run_logs',
+    )
+    domain_name = models.CharField('执行域名', max_length=200, blank=True, default='')
+    env_name = models.CharField('执行环境', max_length=100, blank=True, default='')
+    status = models.CharField('执行状态', max_length=20, default='success')
+    message = models.TextField('结果摘要/报错信息', blank=True, default='')
+    duration_ms = models.IntegerField('总耗时(ms)', default=0)
+    user_inputs = models.JSONField('入参快照', default=dict, blank=True)
+    final_result = models.JSONField('最终产出结果', default=dict, blank=True)
+    step_logs = models.JSONField('步骤执行明细', default=list, blank=True)
+    created_at = models.DateTimeField('执行时间', auto_now_add=True, db_index=True)
 
     class Meta:
-        verbose_name = '15_接口流步骤表'
-        verbose_name_plural = '15_接口流步骤表'
+        verbose_name = '15_接口流运行日志表'
+        verbose_name_plural = '15_接口流运行日志表'
+        ordering = ['-id']
+        indexes = [
+            models.Index(fields=['tool', '-id']),
+        ]
+
+    @classmethod
+    def prune_old_logs(cls, tool_id, keep=50):
+        """按工具仅保留最近 keep 条运行日志"""
+        old_ids = list(
+            cls.objects.filter(tool_id=tool_id)
+            .order_by('-id')
+            .values_list('id', flat=True)[keep:]
+        )
+        if old_ids:
+            cls.objects.filter(id__in=old_ids).delete()
 
     def __str__(self):
-        return str(self.name)
+        return f"#{self.id} tool={self.tool_id} [{self.status}]"
