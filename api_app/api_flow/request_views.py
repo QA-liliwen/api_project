@@ -7,7 +7,7 @@ from django.http import HttpResponse, HttpResponseRedirect, FileResponse
 from django.shortcuts import render
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from api_app.models import *
-from api_app.api_flow.views_request_build import build
+from api_app.api_flow.request_build import build
 
 
 # 修改全局变量，用于测试
@@ -31,7 +31,7 @@ def change_par(request):
 # 接口工具首页
 def request_tools(request):
     first_tags = DB_FirstTag.objects.filter(is_del=False).order_by('sort', 'id')
-    res = {'tools': DB_request_tools.objects.filter(), 'first_tags': first_tags}
+    res = {'tools': DB_request_tools.objects.filter(is_del=False).order_by('id'), 'first_tags': first_tags}
     return render(request, 'api_flow/request_tools.html', res)
 
 
@@ -54,8 +54,7 @@ def del_tools(request, id):
 @xframe_options_sameorigin
 def run_tools(request, id):
     res = {'tool': list(DB_request_tools.objects.filter(id=id).values())[0]}
-    # print(res['tool']['all_inputs'])
-    res['all_inputs'] = json.dumps(eval(res['tool']['all_inputs']))
+    res['all_inputs'] = json.dumps(res['tool']['all_inputs'] or [], ensure_ascii=False)
     return render(request, 'api_flow/run_tools.html', res)
 
 
@@ -95,9 +94,8 @@ def request_tools_add_input(request):
                                                          {"des": "", "value": "", "chose": True, "filter_id": ""}], "par_name": ""}
     else:
         new_input = {"type": which, "des": "-", "data": [{"des": "", "value": "", "chose": False}, {"des": "", "value": "", "chose": False}], "par_name": ""}
-    all_inputs = eval(all_inputs)
+    all_inputs = list(all_inputs or [])
     all_inputs.append(new_input)
-    all_inputs = str(all_inputs)
     tools.update(all_inputs=all_inputs)  # 更新all_inputs
     return HttpResponse('')
 
@@ -105,9 +103,9 @@ def request_tools_add_input(request):
 # 获取输入all_inputs
 def get_request_tools_all_inputs(request):
     tool_id = request.GET['tool_id']
-    all_inputs = DB_request_tools.objects.filter(id=tool_id)[0].all_inputs
-    res = {"all_inputs": eval(all_inputs)}
-    return HttpResponse(json.dumps(res), content_type='application/json')
+    all_inputs = DB_request_tools.objects.filter(id=tool_id)[0].all_inputs or []
+    res = {"all_inputs": all_inputs}
+    return HttpResponse(json.dumps(res, ensure_ascii=False), content_type='application/json')
 
 
 # 保存输入all_inputs
@@ -116,8 +114,7 @@ def request_tools_save_input(request):
     input_index = request.GET['input_index']
     s2_input = request.GET['s2_input']
     tool = DB_request_tools.objects.filter(id=tool_id)[0]
-    all_inputs = tool.all_inputs
-    all_inputs = eval(all_inputs)
+    all_inputs = list(tool.all_inputs or [])
     tmp_input = json.loads(s2_input)
     if not tmp_input['par_name']:
         tmp_input['par_name'] = pinyin.get_initial(tmp_input['des']).replace(' ', '')
@@ -126,7 +123,6 @@ def request_tools_save_input(request):
             if i['par_name'] == tmp_input['par_name']:
                 tmp_input['par_name'] += '_2'
     all_inputs[int(input_index)] = tmp_input
-    all_inputs = str(all_inputs)
     tool.all_inputs = all_inputs
     tool.save()
     return HttpResponse('')
@@ -137,21 +133,50 @@ def request_tools_del_input(request):
     tool_id = request.GET['tool_id']
     input_index = request.GET['input_index']
     tool = DB_request_tools.objects.filter(id=tool_id)[0]
-    all_inputs = tool.all_inputs
-    all_inputs = eval(all_inputs)  # 变成列表嵌套字典
+    all_inputs = list(tool.all_inputs or [])
     del all_inputs[int(input_index)]
-    all_inputs = str(all_inputs)
     tool.all_inputs = all_inputs
     tool.save()
     return HttpResponse('')
+
+
+def _rules_to_legacy_str(rules, rule_type):
+    parts = []
+    for r in rules or []:
+        if isinstance(r, dict) and str(r.get('type') or '').lower() == rule_type:
+            name = str(r.get('name') or '').strip()
+            expr = str(r.get('expr') or '').strip()
+            if name and expr:
+                parts.append(f'{name}={expr}')
+    return '|||'.join(parts)
+
+
+def _legacy_str_to_rules(raw_str, rule_type):
+    rules = []
+    if not raw_str or str(raw_str).strip() in ('', 'None'):
+        return rules
+    for item in str(raw_str).split('|||'):
+        item = item.strip()
+        if '=' not in item:
+            continue
+        key, expr = item.split('=', 1)
+        key, expr = key.strip(), expr.strip()
+        if key and expr:
+            rules.append({'name': key, 'type': rule_type, 'expr': expr})
+    return rules
 
 
 # 获取步骤数据
 def request_tools_get_step(request):
     step_id = request.GET['step_id']
     data = DB_request_steps.objects.filter(id=step_id).values()[0]
+    # 兼容旧编辑页表单字段（将新 extract_rules / final_extract_rules 转成旧输入框格式）
+    data['request_method'] = str(data.get('request_method') or 'GET').lower()
+    data['request_extract_re'] = _rules_to_legacy_str(data.get('extract_rules'), 'regex')
+    data['request_extract_path'] = _rules_to_legacy_str(data.get('extract_rules'), 'jsonpath')
+    data['final_res_re'] = _rules_to_legacy_str(data.get('final_extract_rules'), 'regex')
     res = {'res': data}
-    return HttpResponse(json.dumps(res), content_type='application/json')
+    return HttpResponse(json.dumps(res, ensure_ascii=False, default=str), content_type='application/json')
 
 
 # 新增步骤数据
@@ -165,14 +190,22 @@ def request_tools_add_step(request, tid):
 def request_tools_save_step(request, sid):
     tool_id = DB_request_steps.objects.filter(id=sid)[0].tool_id
     step_data = request.POST.dict()
-    # print(step_data)
+    # 兼容旧表单的 3 个提取输入框 -> 转存到新的 extract_rules / final_extract_rules
+    extract_re = step_data.pop('request_extract_re', '')
+    extract_path = step_data.pop('request_extract_path', '')
+    final_re = step_data.pop('final_res_re', '')
+    step_data['extract_rules'] = (
+        _legacy_str_to_rules(extract_re, 'regex')
+        + _legacy_str_to_rules(extract_path, 'jsonpath')
+    )
+    step_data['final_extract_rules'] = _legacy_str_to_rules(final_re, 'regex')
     # 进行checkbox的处理，如果传参为false，form表单可能传回的字典中直接不展示这个属性。所以全部重新赋值为false
     for i in ['ifdo', 'request_cert', 'request_proxy', 'request_sign']:
-        if not step_data.get(i, False):
-            step_data[i] = False
-        else:
-            step_data[i] = True
-    DB_request_steps.objects.filter(id=sid).update(**step_data)
+        step_data[i] = bool(step_data.get(i, False))
+    # 仅更新模型合法字段，避免 csrfmiddlewaretoken 等非模型字段报错
+    valid_fields = {f.name for f in DB_request_steps._meta.fields} - {'id', 'tool'}
+    update_data = {k: v for k, v in step_data.items() if k in valid_fields}
+    DB_request_steps.objects.filter(id=sid).update(**update_data)
     return HttpResponseRedirect('/set_tools/{}/'.format(tool_id))
 
 
@@ -181,7 +214,7 @@ def request_tools_del_step(request, sid):
     step = DB_request_steps.objects.filter(id=sid)
     tool_id = step[0].tool_id
     step.delete()
-    return HttpResponseRedirect('/set_tools/' + tool_id + '/')
+    return HttpResponseRedirect('/set_tools/' + str(tool_id) + '/')
 
 
 # 进入数据工具页
@@ -196,42 +229,41 @@ def set_tools_test(request, id):
 # 数据工具页 - 获取日志
 def request_tools_get_log(request):
     tool_id = request.GET['tool_id']
-    log = DB_request_tools.objects.filter(id=tool_id)[0].log
-    res = '【日志】上次执行详细信息如下：\n' + log
+    last_log = DB_request_run_log.objects.filter(tool_id=tool_id).first()
+    if not last_log:
+        return HttpResponse('【日志】暂无执行记录')
+    detail = json.dumps(last_log.final_result or {}, ensure_ascii=False, indent=2)
+    res = f'【日志】上次执行（{last_log.status} | {last_log.message}）：\n{detail}'
     return HttpResponse(res)
 
 
 # 数据工具页 - 删除日志
 def request_tools_del_log(request, tid):
-    DB_request_tools.objects.filter(id=tid).update(log='')
-    return HttpResponseRedirect('/set_tools/' + tid + '/')
+    DB_request_run_log.objects.filter(tool_id=tid).delete()
+    return HttpResponseRedirect('/set_tools/' + str(tid) + '/')
 
 
 # 数据工具页 - 获取步骤可用变量
 def request_tools_get_variable_log(request):
-    res = {}
     step_id = request.GET['step_id']
     step = DB_request_steps.objects.filter(id=step_id)[0]
     tool_id = step.tool_id
     tool = DB_request_tools.objects.filter(id=tool_id)[0]
     # 新建res
-    res = '【变量】目前可用变量名如下：\n------------全局变量以# #获取------------\n/admin/api_app/db_request_par/\n\n------------用户变量以{# #}获取------------\n'
+    res = '【变量】目前可用变量名如下：\n------------全局变量以# #获取------------\n/admin/api_app/db_request_par/\n内置只读：#domain#  #env#  #app_server#  #timestamp#  #loop_index#\n\n------------用户变量以{# #}获取------------\n'
     # 拿到工具下的用户变量
-    all_inputs = eval(tool.all_inputs)
+    all_inputs = tool.all_inputs or []
     for i in all_inputs:
-        res += i['des'] + ' : ' + i['par_name'] + '\n'
+        res += str(i.get('des', '')) + ' : ' + str(i.get('par_name', '')) + '\n'
     # 拿到此步骤执行顺序之前的步骤所产生的临时变量名
     res += '\n------------临时变量以[# #]获取------------\n'
     now_order = step.order
-    before_steps = DB_request_steps.objects.filter(order__lt=now_order)
+    before_steps = DB_request_steps.objects.filter(tool_id=tool_id, order__lt=now_order).order_by('order', 'id')
     for i in before_steps:
         res += i.name + '：\n'
-        request_extract_re = i.request_extract_re
-        if request_extract_re:
-            res += '  '.join([e.split('=')[0].rstrip() for e in request_extract_re.split('|||')]) + '  '
-        request_extract_path = i.request_extract_path
-        if request_extract_path:
-            res += '  '.join([e.split('=')[0].rstrip() for e in request_extract_path.split('|||')]) + '\n'
+        names = [str(r.get('name', '')).strip() for r in (i.extract_rules or []) if isinstance(r, dict) and r.get('name')]
+        if names:
+            res += '  '.join(names) + '\n'
     return HttpResponse(res)
 
 
@@ -258,19 +290,19 @@ def tool_diff_play(request):
 
 # 筛选自定义步骤
 def get_steps(tool_id, user_data):
-    all_steps = DB_request_steps.objects.filter(tool_id=tool_id).order_by('order')
-    all_inputs = eval(DB_request_tools.objects.filter(id=tool_id)[0].all_inputs)
+    all_steps = DB_request_steps.objects.filter(tool_id=tool_id).order_by('order', 'id')
+    all_inputs = DB_request_tools.objects.filter(id=tool_id)[0].all_inputs or []
     del_filter = []
     for ai in all_inputs:
         # 遍历all_inputs的所有数据
-        if ai['type'] in ['radio']:
+        if ai.get('type') in ['radio']:
             # 如果为单选框类型，则再次遍历单选选项
-            for d in ai['data']:
-                if d['filter_id'] not in ['', None, ' ', False]:
+            for d in ai.get('data') or []:
+                if d.get('filter_id') not in ['', None, ' ', False]:
                     # 如果定义的过滤id被设置了，则提取其数据
-                    par_name = ai['par_name']
-                    par_value = d['value']
-                    if user_data[par_name] == par_value:  # 说明过滤规则中了
+                    par_name = ai.get('par_name')
+                    par_value = d.get('value')
+                    if user_data.get(par_name) == par_value:  # 说明过滤规则中了
                         del_filter.append(d['filter_id'])
     res_steps = []
     # 添加正常步骤进去
@@ -284,14 +316,14 @@ def get_steps(tool_id, user_data):
 def tools_run(request):
     tool_id = request.GET['tool_id']
     user_data = json.loads(request.GET['user_data'])
+    tool = DB_request_tools.objects.filter(id=tool_id)[0]
     # 获取步骤
     steps = get_steps(tool_id, user_data)
     # 真实构造
     print('用户变量:', user_data)
     print('接口步骤:', steps)
-    res = build(user_data, steps)
-    DB_request_tools.objects.filter(id=tool_id).update(log=res)
-    return HttpResponse(json.dumps(res), content_type='application/json')
+    res = build(user_data, steps, all_inputs=tool.all_inputs)
+    return HttpResponse(json.dumps(res, ensure_ascii=False), content_type='application/json')
 
 
 # 教程

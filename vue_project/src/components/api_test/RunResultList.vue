@@ -1,6 +1,7 @@
 <template>
     <div style="padding: 20px">
-        <div style="margin-bottom: 15px">
+        <div style="margin-bottom: 15px; position: relative; display: flex; align-items: center; justify-content: center">
+            <button class="btn btn-outline-secondary btn-sm" style="position: absolute; left: 0" @click="$router.push('/api_list/1/')">← 返回自动化测试</button>
             <h4 style="margin: 0; text-align: center">测试结果</h4>
         </div>
         <!-- Jenkins 执行 -->

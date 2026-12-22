@@ -5,15 +5,7 @@
         <ul class="navbar-nav" style="margin-left: 60px">
           <li class="nav-item" v-for="tag in first_tags" :key="tag.id">
             <a class="nav-link" href="#" @click.prevent="select_tag(tag)"
-             :class="{active: String(tag.id) === active_tag_id}">{{ tag.name }}</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link" href="#" @click.prevent="go_path('/interfaces/')"
-             :class="{active: $route.path === '/interfaces/'}">接口列表</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link" href="#" @click.prevent="go_path('/run_results/')"
-             :class="{active: $route.path === '/run_results/'}">测试结果</a>
+             :class="{active: is_tag_active(tag)}">{{ tag.name }}</a>
           </li>
           <li class="nav-item">
             <a class="nav-link" href="#" @click.prevent="go_tools()"
@@ -52,13 +44,15 @@
             })
         },
         methods:{
+            is_tag_active(tag){
+                if (String(tag.id) === this.active_tag_id) {
+                    return true
+                }
+                const in_auto_subpage = this.$route.path === '/interfaces/' || this.$route.path === '/run_results/'
+                return in_auto_subpage && this.first_tags.length > 0 && tag.id === this.first_tags[0].id
+            },
             select_tag(tag){
                 const path = '/api_list/' + tag.id + '/'
-                if (this.$route.path !== path) {
-                    this.$router.push(path)
-                }
-            },
-            go_path(path){
                 if (this.$route.path !== path) {
                     this.$router.push(path)
                 }
