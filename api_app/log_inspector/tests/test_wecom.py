@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 from django.utils import timezone
 
-from api_app.log_inspector.wecom_service import build_run_markdown, notify_run_finished
+from api_app.log_inspector.log_wecom_service import build_run_markdown, notify_run_finished
 from api_app.models import DB_LogBusiness, DB_LogInspectionRun
 
 
@@ -49,7 +49,7 @@ class WecomServiceTests(TestCase):
     def test_notify_run_finished_posts_webhook(self):
         mock_resp = MagicMock()
         mock_resp.json.return_value = {"errcode": 0, "errmsg": "ok"}
-        with patch("api_app.log_inspector.wecom_service.requests.post", return_value=mock_resp) as mock_post:
+        with patch("api_app.log_inspector.log_wecom_service.requests.post", return_value=mock_resp) as mock_post:
             ok, msg = notify_run_finished(self.run, base_url="http://172.16.1.10:8000")
         self.assertTrue(ok)
         self.assertEqual(msg, "企微推送成功")

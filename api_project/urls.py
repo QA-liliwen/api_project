@@ -19,10 +19,10 @@ from django.shortcuts import render
 from django.urls import path, re_path
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
-from api_app.views_test_item import *
-from api_app.view_tools_item import *
+from api_app.api_test.apitest_views import *
+from api_app.api_tools.tools_views import *
 from api_app.views_token import token_single, token_user, token_batch
-from api_app.api_flow.request_views import (
+from api_app.api_flow.flow_views import (
     change_par,
     flow_globals_delete,
     flow_globals_list,
@@ -45,7 +45,7 @@ from api_app.api_flow.request_views import (
     legacy_set_tools_redirect,
     request_help,
 )
-from api_app.views_log_inspector import (
+from api_app.log_inspector.log_views import (
     log_business_delete,
     log_business_save,
     log_businesses,
@@ -58,7 +58,7 @@ from api_app.views_log_inspector import (
     log_run_trigger,
     log_runs,
 )
-from api_app.views_schedule import (
+from api_app.scheduler.sched_views import (
     schedule_delete,
     schedule_list,
     schedule_logs,

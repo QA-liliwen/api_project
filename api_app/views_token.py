@@ -2,7 +2,7 @@ import json
 
 from django.http import JsonResponse
 
-from api_app.api_tools.backend.token_service import (
+from api_app.api_tools.tools_token_service import (
     get_batch_tokens,
     get_token,
     get_user_tokens,

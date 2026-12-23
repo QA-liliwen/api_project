@@ -6,5 +6,5 @@ class ApiAppConfig(AppConfig):
     name = 'api_app'
 
     def ready(self):
-        from api_app.scheduler.engine import start_scheduler_if_needed
+        from api_app.scheduler.sched_engine import start_scheduler_if_needed
         start_scheduler_if_needed()

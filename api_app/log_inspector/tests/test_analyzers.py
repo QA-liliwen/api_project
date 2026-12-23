@@ -11,15 +11,15 @@ from api_app.log_inspector.analyzers import (
     get_analyzer,
     list_scope_registry,
 )
-from api_app.log_inspector.analyzers.open_error import (
+from api_app.log_inspector.analyzers.analyzer_open_error import (
     MSG_NORM_SQL,
     merge_daily,
     merge_overview,
     merge_questions,
     merge_types,
 )
-from api_app.log_inspector.analyzers.phone_security import merge_phone_rows
-from api_app.log_inspector.analyzers.token_surge import build_token_events
+from api_app.log_inspector.analyzers.analyzer_phone_security import merge_phone_rows
+from api_app.log_inspector.analyzers.analyzer_token_surge import build_token_events
 
 
 def _fake_business():

@@ -4,7 +4,7 @@ python manage.py run_log_inspection [--business exam_all] [--days 7] [--triggere
 """
 from django.core.management.base import BaseCommand, CommandError
 
-from api_app.log_inspector.runner import InspectionAlreadyRunningError, run_business_inspection
+from api_app.log_inspector.log_runner import InspectionAlreadyRunningError, run_business_inspection
 from api_app.models import DB_LogBusiness
 
 

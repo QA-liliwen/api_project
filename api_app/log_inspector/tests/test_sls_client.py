@@ -5,8 +5,8 @@ from unittest.mock import MagicMock
 
 from django.test import SimpleTestCase
 
-from api_app.log_inspector.sanitize import mask_phone_text, sanitize_log_text, sanitize_nested
-from api_app.log_inspector.sls_client import (
+from api_app.log_inspector.log_sanitize import mask_phone_text, sanitize_log_text, sanitize_nested
+from api_app.log_inspector.log_sls_client import (
     SLSClient,
     build_scope_clause,
     merge_search_filter,

@@ -9,15 +9,15 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
 
-from api_app.log_inspector.runner import InspectionAlreadyRunningError
+from api_app.log_inspector.log_runner import InspectionAlreadyRunningError
 from api_app.models import DB_LogBusiness, DB_LogInspectionRun, DB_ScheduledTask, DB_ScheduledTaskLog
-from api_app.scheduler.cron_utils import (
+from api_app.scheduler.sched_cron import (
     compute_next_run,
     describe_schedule,
     normalize_schedule,
     preview_next_runs,
 )
-from api_app.scheduler.engine import tick_once
+from api_app.scheduler.sched_engine import tick_once
 
 
 class CronUtilsTests(TestCase):
@@ -136,7 +136,7 @@ class SchedulerEngineAndApiTests(TestCase):
             status="running",
             message="正在执行中…",
         )
-        with patch("api_app.views_schedule.dispatch_task_async", return_value=fake_log) as mock_disp:
+        with patch("api_app.scheduler.sched_views.dispatch_task_async", return_value=fake_log) as mock_disp:
             r_run = self._post_json("/api/schedules/run_now/", {"id": task_id}).json()
             self.assertEqual(r_run["code"], 0)
             self.assertEqual(r_run["data"]["log"]["id"], fake_log.id)
@@ -182,7 +182,7 @@ class SchedulerEngineAndApiTests(TestCase):
             timing={"total_elapsed_s": 1.1},
             overview_data={"wecom_notify": {"ok": True, "message": "企微推送成功"}},
         )
-        with patch("api_app.scheduler.executors.run_business_inspection", return_value=fake_run) as mock_inspect:
+        with patch("api_app.scheduler.sched_executors.run_business_inspection", return_value=fake_run) as mock_inspect:
             logs = tick_once(now=now, run_sync=True)
 
         self.assertEqual(len(logs), 1)
@@ -199,7 +199,7 @@ class SchedulerEngineAndApiTests(TestCase):
         task.next_run_at = now - timedelta(seconds=5)
         task.save(update_fields=["next_run_at"])
         with patch(
-            "api_app.scheduler.executors.run_business_inspection",
+            "api_app.scheduler.sched_executors.run_business_inspection",
             side_effect=InspectionAlreadyRunningError(fake_run.id),
         ):
             logs2 = tick_once(now=now, run_sync=True)
@@ -207,7 +207,7 @@ class SchedulerEngineAndApiTests(TestCase):
         self.assertEqual(logs2[0].status, "skipped")
 
     def test_custom_script_upload_save_and_execute(self):
-        from api_app.scheduler.executors import SCHEDULE_SCRIPTS_DIR
+        from api_app.scheduler.sched_executors import SCHEDULE_SCRIPTS_DIR
 
         # 1. 拒绝非法后缀
         bad_file = SimpleUploadedFile("evil.exe", b"mz", content_type="application/octet-stream")
