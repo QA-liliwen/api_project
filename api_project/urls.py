@@ -58,6 +58,17 @@ from api_app.views_log_inspector import (
     log_run_trigger,
     log_runs,
 )
+from api_app.views_schedule import (
+    schedule_delete,
+    schedule_list,
+    schedule_logs,
+    schedule_meta,
+    schedule_preview,
+    schedule_run_now,
+    schedule_save,
+    schedule_toggle,
+    schedule_upload_script,
+)
 
 
 # 前端入口不缓存：构建产物文件名带哈希，入口若被浏览器缓存会一直加载旧版本脚本
@@ -136,6 +147,17 @@ urlpatterns = [
     path('api/log_inspector/candidates/submit_tapd/', log_candidate_submit_tapd),
     path('api/log_inspector/candidates/clear_submit/', log_candidate_clear_submit),
     path('api/log_inspector/candidates/generate_curl/', log_candidate_generate_curl),
+
+    # 定时任务中心（scheduler）
+    path('api/schedules/meta/', schedule_meta),
+    path('api/schedules/list/', schedule_list),
+    path('api/schedules/save/', schedule_save),
+    path('api/schedules/toggle/', schedule_toggle),
+    path('api/schedules/delete/', schedule_delete),
+    path('api/schedules/preview/', schedule_preview),
+    path('api/schedules/run_now/', schedule_run_now),
+    path('api/schedules/logs/', schedule_logs),
+    path('api/schedules/upload_script/', schedule_upload_script),
 
     re_path(r'^.*$', spa_index),  # Vue 前端路由兜底
 ]

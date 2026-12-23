@@ -96,3 +96,19 @@ class DBLogTapdSubmitLogAdmin(admin.ModelAdmin):
     list_filter = ('is_success', 'workspace_id')
     search_fields = ('tapd_bug_id', 'submitted_by', 'error_message')
     readonly_fields = ('created_at',)
+
+
+@admin.register(DB_ScheduledTask)
+class DBScheduledTaskAdmin(admin.ModelAdmin):
+    list_display = ('id', 'name', 'task_type', 'schedule_mode', 'is_enabled', 'last_status', 'last_run_at', 'next_run_at', 'is_del')
+    list_editable = ('is_enabled', 'is_del')
+    list_filter = ('task_type', 'schedule_mode', 'is_enabled', 'last_status', 'is_del')
+    search_fields = ('name', 'description')
+
+
+@admin.register(DB_ScheduledTaskLog)
+class DBScheduledTaskLogAdmin(admin.ModelAdmin):
+    list_display = ('id', 'task', 'trigger_type', 'status', 'duration_seconds', 'started_at', 'finished_at')
+    list_filter = ('trigger_type', 'status')
+    search_fields = ('task__name', 'message')
+    readonly_fields = ('started_at',)

@@ -497,3 +497,96 @@ class DB_LogTapdSubmitLog(models.Model):
 
     def __str__(self):
         return f"#{self.id} bug={self.tapd_bug_id or '-'} ok={self.is_success}"
+
+
+# ==================== 4x 定时任务 ====================
+
+
+# 定时任务配置表
+class DB_ScheduledTask(models.Model):
+    TASK_TYPE_CHOICES = [
+        ('log_inspector', '日志巡检'),
+        ('custom_script', '自定义脚本'),
+    ]
+    SCHEDULE_MODE_CHOICES = [
+        ('interval', '固定间隔'),
+        ('daily', '每天'),
+        ('weekly', '每周'),
+        ('cron', '自定义 Cron'),
+    ]
+    OVERLAP_POLICY_CHOICES = [
+        ('skip', '上轮未完跳过'),
+        ('allow', '允许触发'),
+    ]
+    STATUS_CHOICES = [
+        ('pending', '待执行'),
+        ('running', '执行中'),
+        ('success', '成功'),
+        ('partial', '部分完成'),
+        ('failed', '失败'),
+        ('skipped', '已跳过'),
+    ]
+
+    name = models.CharField('任务名称', max_length=100)
+    task_type = models.CharField('任务类型', max_length=30, choices=TASK_TYPE_CHOICES, default='log_inspector', db_index=True)
+    description = models.CharField('任务说明', max_length=300, blank=True, default='')
+    schedule_mode = models.CharField('频率模式', max_length=20, choices=SCHEDULE_MODE_CHOICES, default='daily')
+    schedule_config = models.JSONField('频率配置', default=dict, blank=True)
+    task_params = models.JSONField('任务参数', default=dict, blank=True)
+    overlap_policy = models.CharField('防重入策略', max_length=20, choices=OVERLAP_POLICY_CHOICES, default='skip')
+    is_enabled = models.BooleanField('是否启用', default=True, db_index=True)
+    next_run_at = models.DateTimeField('下次预计触发时间', null=True, blank=True, db_index=True)
+    last_run_at = models.DateTimeField('上次实际触发时间', null=True, blank=True)
+    last_status = models.CharField('上次执行状态', max_length=20, choices=STATUS_CHOICES, default='pending')
+    is_del = models.BooleanField('是否删除', default=False)
+    created_at = models.DateTimeField('创建时间', auto_now_add=True)
+    updated_at = models.DateTimeField('更新时间', auto_now=True)
+
+    class Meta:
+        verbose_name = '41_定时任务表'
+        verbose_name_plural = '41_定时任务表'
+        ordering = ['-id']
+
+    def __str__(self):
+        return f"#{self.id} {self.name} ({self.task_type})"
+
+
+# 定时任务执行记录表
+class DB_ScheduledTaskLog(models.Model):
+    TRIGGER_CHOICES = [
+        ('scheduled', '定时触发'),
+        ('manual', '手动触发'),
+    ]
+    STATUS_CHOICES = [
+        ('running', '执行中'),
+        ('success', '成功'),
+        ('partial', '部分完成'),
+        ('failed', '失败'),
+        ('skipped', '已跳过'),
+    ]
+
+    task = models.ForeignKey(
+        'DB_ScheduledTask',
+        verbose_name='所属定时任务',
+        on_delete=models.CASCADE,
+        related_name='run_logs',
+    )
+    trigger_type = models.CharField('触发方式', max_length=20, choices=TRIGGER_CHOICES, default='scheduled')
+    status = models.CharField('执行状态', max_length=20, choices=STATUS_CHOICES, default='running', db_index=True)
+    target_run_ids = models.JSONField('关联执行ID', default=dict, blank=True)
+    summary = models.JSONField('执行摘要', default=dict, blank=True)
+    message = models.TextField('执行说明/异常', blank=True, default='')
+    started_at = models.DateTimeField('开始时间', auto_now_add=True, db_index=True)
+    finished_at = models.DateTimeField('结束时间', null=True, blank=True)
+    duration_seconds = models.FloatField('耗时(秒)', null=True, blank=True)
+
+    class Meta:
+        verbose_name = '42_定时任务执行记录表'
+        verbose_name_plural = '42_定时任务执行记录表'
+        ordering = ['-id']
+        indexes = [
+            models.Index(fields=['task', '-id']),
+        ]
+
+    def __str__(self):
+        return f"#{self.id} task={self.task_id} [{self.status}]"
