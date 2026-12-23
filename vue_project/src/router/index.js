@@ -4,6 +4,7 @@ import HomeView from '../views/HomeView.vue'
 import InterfaceView from '../views/InterfaceView.vue'
 import RunResultView from '../views/RunResultView.vue'
 import ToolsView from '../views/ToolsView.vue'
+import LogInspectorView from '../views/LogInspectorView.vue'
 
 Vue.use(VueRouter)
 
@@ -32,6 +33,16 @@ const routes = [
     path: '/tools/',
     name: 'tools_index',
     component: ToolsView
+  },
+  {
+    path: '/log_inspector/',
+    name: 'log_inspector',
+    component: LogInspectorView
+  },
+  {
+    path: '/log_inspector/:business_id/:scope_key?/',
+    name: 'log_inspector_detail',
+    component: LogInspectorView
   },
   {
     path: '/api_list/',

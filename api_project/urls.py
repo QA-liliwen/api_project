@@ -23,6 +23,19 @@ from api_app.views_test_item import *
 from api_app.view_tools_item import *
 from api_app.views_token import token_single, token_user, token_batch
 from api_app.api_flow.request_views import *
+from api_app.views_log_inspector import (
+    log_business_delete,
+    log_business_save,
+    log_businesses,
+    log_candidate_clear_submit,
+    log_candidate_generate_curl,
+    log_candidate_ignore,
+    log_candidate_submit_tapd,
+    log_candidates,
+    log_run_detail,
+    log_run_trigger,
+    log_runs,
+)
 
 
 # 前端入口不缓存：构建产物文件名带哈希，入口若被浏览器缓存会一直加载旧版本脚本
@@ -89,6 +102,19 @@ urlpatterns = [
     path('tools_tool/tool_diff_play/', tool_diff_play),  # 数据工具页 - diff_json工具
     path('tools_run/', tools_run),  # 执行diy工具
     path('request_help/', request_help),  # 教程页
+
+    # 日志巡检平台（log_inspector）
+    path('api/log_inspector/businesses/', log_businesses),
+    path('api/log_inspector/businesses/save/', log_business_save),
+    path('api/log_inspector/businesses/delete/', log_business_delete),
+    path('api/log_inspector/runs/', log_runs),
+    path('api/log_inspector/runs/trigger/', log_run_trigger),
+    path('api/log_inspector/runs/detail/', log_run_detail),
+    path('api/log_inspector/candidates/', log_candidates),
+    path('api/log_inspector/candidates/ignore/', log_candidate_ignore),
+    path('api/log_inspector/candidates/submit_tapd/', log_candidate_submit_tapd),
+    path('api/log_inspector/candidates/clear_submit/', log_candidate_clear_submit),
+    path('api/log_inspector/candidates/generate_curl/', log_candidate_generate_curl),
 
     re_path(r'^.*$', spa_index),  # Vue 前端路由兜底
 ]
