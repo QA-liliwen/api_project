@@ -40,3 +40,12 @@ export default {
   }
 }
 </script>
+
+<style scoped>
+.home {
+  box-sizing: border-box;
+  background: #f5f7fa;
+  min-height: calc(100vh - 52px);
+  padding: 12px 8px 40px;
+}
+</style>

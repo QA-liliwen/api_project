@@ -5,6 +5,9 @@ import InterfaceView from '../views/InterfaceView.vue'
 import RunResultView from '../views/RunResultView.vue'
 import ToolsView from '../views/ToolsView.vue'
 import LogInspectorView from '../views/LogInspectorView.vue'
+import ApiFlowListView from '../views/ApiFlowListView.vue'
+import ApiFlowEditView from '../views/ApiFlowEditView.vue'
+import ApiFlowRunView from '../views/ApiFlowRunView.vue'
 
 Vue.use(VueRouter)
 
@@ -43,6 +46,21 @@ const routes = [
     path: '/log_inspector/:business_id/:scope_key?/',
     name: 'log_inspector_detail',
     component: LogInspectorView
+  },
+  {
+    path: '/api_flow/',
+    name: 'api_flow_list',
+    component: ApiFlowListView
+  },
+  {
+    path: '/api_flow/:id/edit/',
+    name: 'api_flow_edit',
+    component: ApiFlowEditView
+  },
+  {
+    path: '/api_flow/:id/run/',
+    name: 'api_flow_run',
+    component: ApiFlowRunView
   },
   {
     path: '/api_list/',

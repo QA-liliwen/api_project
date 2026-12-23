@@ -1,12 +1,13 @@
 <template>
-    <div style="padding: 20px">
-        <div style="margin-bottom: 15px; position: relative; display: flex; align-items: center; justify-content: center">
-            <button class="btn btn-outline-secondary btn-sm" style="position: absolute; left: 0" @click="$router.push('/api_list/1/')">← 返回自动化测试</button>
-            <h4 style="margin: 0; text-align: center">测试结果</h4>
+    <div class="result-page">
+        <div class="page-hero">
+            <button class="ghost-back-btn" @click="$router.push('/api_list/1/')">← 返回自动化测试</button>
+            <h2 class="hero-title">测试结果</h2>
+            <p class="hero-subtitle">查看 Jenkins 与本地自动化测试历史记录、执行日志及测试报告</p>
         </div>
         <!-- Jenkins 执行 -->
-        <div style="margin-bottom: 30px">
-            <h5 style="margin-bottom: 12px">Jenkins 执行</h5>
+        <div class="white-card mb-4">
+            <h5 style="margin-bottom: 12px; text-align: left">Jenkins 执行</h5>
             <table class="table table-bordered table-hover" style="text-align: center; font-size: 14px">
                 <thead class="table-light">
                     <tr>
@@ -64,8 +65,8 @@
         </div>
 
         <!-- 本地执行 -->
-        <div style="margin-bottom: 30px">
-            <h5 style="margin-bottom: 12px">本地执行</h5>
+        <div class="white-card mb-4">
+            <h5 style="margin-bottom: 12px; text-align: left">本地执行</h5>
             <table class="table table-bordered table-hover" style="text-align: center; font-size: 14px">
                 <thead class="table-light">
                     <tr>
@@ -185,6 +186,53 @@
 </script>
 
 <style scoped>
+    .result-page {
+        box-sizing: border-box;
+        background: #f5f7fa;
+        min-height: calc(100vh - 52px);
+        padding: 22px 6% 44px;
+    }
+    .page-hero {
+        position: relative;
+        text-align: center;
+        padding-bottom: 16px;
+        margin-bottom: 20px;
+        border-bottom: 1px solid #e5e7eb;
+    }
+    .hero-title {
+        margin: 0;
+        font-size: var(--fs-hero, 32px);
+        font-weight: 600;
+        color: #1f2937;
+    }
+    .hero-subtitle {
+        margin: 6px 0 0;
+        font-size: var(--fs-subtitle, 15px);
+        color: #6b7280;
+    }
+    .ghost-back-btn {
+        position: absolute;
+        left: 0;
+        bottom: 14px;
+        border: none;
+        background: transparent;
+        color: #555;
+        font-size: var(--fs-btn, 15px);
+        padding: 5px 10px;
+        border-radius: 5px;
+        cursor: pointer;
+    }
+    .ghost-back-btn:hover {
+        background-color: #e9ecef;
+        color: #1f2937;
+    }
+    .white-card {
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+        padding: 18px 20px;
+    }
     .modal-backdrop {
         position: fixed;
         top: 0; left: 0; right: 0; bottom: 0;

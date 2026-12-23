@@ -144,13 +144,13 @@
             <button
               v-if="editingId"
               type="button"
-              class="btn btn-sm btn-outline-danger me-auto"
+              class="btn-action-red btn-action-sm me-auto"
               @click="handleDelete"
             >
               删除此业务
             </button>
             <button type="button" class="btn btn-sm btn-secondary" @click="$emit('close')">取消</button>
-            <button type="button" class="btn btn-sm btn-primary" :disabled="saving" @click="handleSave">
+            <button type="button" class="btn-action-green btn-action-sm" :disabled="saving" @click="handleSave">
               {{ saving ? '保存中…' : '保存配置' }}
             </button>
           </div>

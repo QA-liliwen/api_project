@@ -61,21 +61,39 @@
 
 <style scoped>
     .list-group{
-        width: 18%;
-        margin-top: 20px;
-        padding: 15px 0;
-        position: fixed;
-        top: 40px;
-        left: 1%;
+        width: 220px;
+        flex-shrink: 0;
+        padding: 12px 10px;
+        position: sticky;
+        top: 18px;
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
     }
     .group-title{
-        padding: 8px 12px 4px;
-        font-size: 13px;
-        color: #888;
+        padding: 8px 10px 4px;
+        font-size: var(--fs-meta, 13px);
+        font-weight: 600;
+        color: #8492a6;
+        text-align: left;
     }
     .list-group-item{
-        font-size: 16px;
+        font-size: var(--fs-side-item, 16px);
         border: none;
-        border-radius: 0;
+        border-radius: 5px;
+        padding: 8px 10px;
+        text-align: left;
+        color: #374151;
+    }
+    .list-group-item:hover{
+        background-color: #f1f3f5;
+        color: #111827;
+    }
+    .list-group-item.active,
+    .list-group-item.active:hover{
+        background-color: #eef5ff;
+        color: #0d6efd;
+        font-weight: 500;
     }
 </style>

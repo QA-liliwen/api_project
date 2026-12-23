@@ -18,7 +18,7 @@
                 <input class="form-check-input" type="radio" id="mode-unescape" value="unescape" v-model="mode">
                 <label class="form-check-label" for="mode-unescape">去转义</label>
             </div>
-            <button class="btn btn-primary btn-sm" style="margin-left: 15px" :disabled="loading" @click="run">
+            <button class="btn-action-green btn-action-sm" style="margin-left: 15px" :disabled="loading" @click="run">
                 {{ loading ? '处理中...' : '执行' }}
             </button>
         </div>

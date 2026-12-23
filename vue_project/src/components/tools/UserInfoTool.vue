@@ -20,7 +20,7 @@
             <label>用户名</label>
             <input class="form-control form-control-sm" style="width: 320px" v-model="username"
                    placeholder="输入目标账号" autocomplete="off" @keyup.enter="run">
-            <button class="btn btn-primary btn-sm" style="margin-left: 15px" :disabled="busy" @click="run">
+            <button class="btn-action-green btn-action-sm" style="margin-left: 15px" :disabled="busy" @click="run">
                 {{ loading ? '查询中...' : '查询' }}
             </button>
         </div>

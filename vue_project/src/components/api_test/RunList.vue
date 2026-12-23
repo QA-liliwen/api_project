@@ -1,5 +1,5 @@
 <template>
-    <div class="card" style="margin: 10px; padding: 15px; position: fixed; top: 60px; right: 1%; width: 18%">
+    <div class="card" style="margin: 10px; padding: 16px; position: fixed; top: 60px; right: 1%; width: 18%; border: 1px solid #e5e7eb; border-radius: 10px; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);">
         <h6>执行配置</h6>
         <div class="d-flex align-items-center gap-2 mb-2" style="margin-top: 20px;">
             <label class="form-label mb-0 text-nowrap">选择域名:</label>
@@ -25,7 +25,7 @@
             </div>
         </div>
 
-        <button class="btn btn-primary w-100" style="font-size: 16px" @click="show_dialog = true" :disabled="running || selected_ids.length === 0">
+        <button class="btn-action-green btn-action-lg w-100" @click="show_dialog = true" :disabled="running || selected_ids.length === 0">
             {{ running ? '执行中...' : '执行' }}
         </button>
 
@@ -51,7 +51,7 @@
                 </table>
                 <div style="text-align: right">
                     <button class="btn btn-secondary me-2" @click="show_role_dialog = false">取消</button>
-                    <button class="btn btn-primary" @click="save_accounts">保存</button>
+                    <button class="btn-action-green" @click="save_accounts">保存</button>
                 </div>
             </div>
         </div>
@@ -81,7 +81,7 @@
 
                 <div style="text-align: right">
                     <button class="btn btn-secondary me-2" @click="show_dialog = false">取消</button>
-                    <button class="btn btn-primary" @click="do_execute" :disabled="running">
+                    <button class="btn-action-green" @click="do_execute" :disabled="running">
                         {{ running ? '执行中...' : '执行' }}
                     </button>
                 </div>
