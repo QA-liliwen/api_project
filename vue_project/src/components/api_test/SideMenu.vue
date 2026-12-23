@@ -66,25 +66,29 @@
     .list-group{
         width: 18%;
         margin-top: 20px;
-        padding: 15px 0;
+        padding: 14px 8px;
         position: fixed;
-        top: 40px;
+        top: 50px;
         left: 1%;
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
     }
     .nav-btns,
     .download-btns{
         display: flex;
         gap: 8px;
-        padding: 0 15px 10px;
+        padding: 0 8px 10px;
     }
     .nav-btns .btn,
     .download-btns .btn{
         flex: 1;
-        font-size: 13px;
+        font-size: var(--fs-table-sm, 14px);
     }
     .list-group-item{
-        font-size: 16px;
+        font-size: var(--fs-side-item, 16px);
         border: none;
-        border-radius: 0;
+        border-radius: 5px;
     }
 </style>

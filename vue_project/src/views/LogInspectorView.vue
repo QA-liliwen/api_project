@@ -1,5 +1,11 @@
 <template>
   <div class="log-inspector-page">
+    <!-- 顶部居中大气主标题 + 简明副标题 -->
+    <div class="page-hero">
+      <h2 class="hero-title">日志巡检平台</h2>
+      <p class="hero-subtitle">SLS 线上日志自动巡检、异常聚合分析与一键 TAPD 提单工作台</p>
+    </div>
+
     <!-- 一级菜单：业务名平铺横向 Pill 条 -->
     <div class="business-bar">
       <div class="business-pills">
@@ -12,7 +18,6 @@
           @click="selectBusiness(biz)"
         >
           <span>{{ biz.name }}</span>
-          <span v-if="biz.default_qa_owner" class="pill-qa">· {{ biz.default_qa_owner }}</span>
         </button>
         <span v-if="!businesses.length && !loadingBusinesses" class="text-muted small">
           暂无业务配置，请点击右侧「+ 管理业务」新建
@@ -83,7 +88,7 @@
               </select>
               <button
                 type="button"
-                class="btn btn-sm btn-primary"
+                class="btn-action-green btn-action-sm"
                 :disabled="triggering || !checkedScopes.length || (runDetail && runDetail.status === 'running')"
                 @click="triggerInspection"
               >
@@ -139,7 +144,7 @@
             </span>
             <button
               type="button"
-              class="btn btn-sm btn-primary ms-auto"
+              class="btn-action-green btn-action-sm ms-auto"
               :disabled="!selectedIds.length || submittingTapd"
               @click="openConfirmModal"
             >
@@ -207,7 +212,7 @@
         </div>
         <div class="d-flex justify-content-end gap-2 mt-3">
           <button type="button" class="btn btn-sm btn-secondary" @click="confirmModalVisible = false">取消</button>
-          <button type="button" class="btn btn-sm btn-danger" @click="doSubmitTapd">确认提交</button>
+          <button type="button" class="btn-action-green btn-action-sm" @click="doSubmitTapd">确认提交</button>
         </div>
       </div>
     </div>
@@ -526,7 +531,25 @@ export default {
   text-align: left;
   background: #f5f7fa;
   min-height: calc(100vh - 52px);
-  padding: 14px 10% 60px;
+  padding: 22px 10% 60px;
+}
+.page-hero {
+  text-align: center;
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid #e5e7eb;
+}
+.hero-title {
+  margin: 0;
+  font-size: var(--fs-hero, 32px);
+  font-weight: 600;
+  color: #1f2937;
+  letter-spacing: 0.5px;
+}
+.hero-subtitle {
+  margin: 6px 0 0;
+  font-size: var(--fs-subtitle, 15px);
+  color: #6b7280;
 }
 @media (max-width: 992px) {
   .log-inspector-page {
@@ -611,8 +634,10 @@ export default {
   background: #f9fafb;
   color: #374151;
   border-radius: 6px;
-  padding: 3px 10px;
-  font-size: 12px;
+  height: 31px;
+  padding: 0 11px;
+  font-size: 14px;
+  line-height: 29px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -627,7 +652,7 @@ export default {
   font-weight: 600;
 }
 .subj-env {
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.75;
   margin-left: 2px;
 }
@@ -644,13 +669,13 @@ export default {
   gap: 8px;
 }
 .ctrl-label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: #4b5563;
   white-space: nowrap;
 }
 .run-select {
-  width: 260px;
+  width: 300px;
 }
 .range-select {
   width: 96px;

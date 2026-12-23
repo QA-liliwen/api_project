@@ -4,5 +4,8 @@
 export default {
     user_info: () => import('./UserInfoTool.vue'),
     json_format: () => import('./JsonFormatTool.vue'),
-    timestamp_convert: () => import('./TimestampConvertTool.vue')
+    timestamp_convert: () => import('./TimestampConvertTool.vue'),
+    jsonpath_extract: () => import('./JsonPathExtractTool.vue'),
+    regex_check: () => import('./RegexCheckTool.vue'),
+    json_diff: () => import('./JsonDiffTool.vue')
 }

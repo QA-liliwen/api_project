@@ -1,14 +1,16 @@
 <template>
-    <div style="padding: 20px">
-        <div style="width: 80%; margin: 0 auto 15px auto; position: relative; display: flex; align-items: center; justify-content: center">
-            <button class="btn btn-outline-secondary btn-sm" style="position: absolute; left: 0" @click="$router.push('/api_list/1/')">← 返回自动化测试</button>
-            <h4 style="margin: 0; text-align: center">接口列表</h4>
+    <div class="iface-page">
+        <div class="page-hero">
+            <button class="ghost-back-btn" @click="$router.push('/api_list/1/')">← 返回自动化测试</button>
+            <h2 class="hero-title">接口列表</h2>
+            <p class="hero-subtitle">集中维护自动化测试关联的接口定义、默认请求头与参数模板</p>
         </div>
-        <div style="width: 80%; margin: 0 auto 10px auto; display: flex; align-items: center; gap: 8px">
-            <input type="text" class="form-control" placeholder="搜索接口名称或url..." v-model="search_keyword" style="max-width: 300px">
-            <button class="btn btn-outline-primary btn-sm" @click="open_create" style="margin-left: auto; margin-bottom: -8px;">新建接口</button>
+        <div class="white-card">
+        <div style="margin: 0 auto 12px auto; display: flex; align-items: center; gap: 8px">
+            <input type="text" class="form-control form-control-sm" placeholder="搜索接口名称或url..." v-model="search_keyword" style="max-width: 300px">
+            <button class="btn btn-outline-primary btn-sm" @click="open_create" style="margin-left: auto;">新建接口</button>
         </div>
-        <table class="table table-bordered table-hover" style="text-align: center; font-size: 14px; width: 80%; margin: 0 auto;">
+        <table class="table table-bordered table-hover mb-0" style="text-align: center; font-size: 14px; width: 100%; margin: 0 auto;">
             <thead class="table-light">
                 <tr>
                     <th>接口名称</th>
@@ -33,6 +35,7 @@
                 </tr>
             </tbody>
         </table>
+        </div>
 
         <!-- 编辑弹窗 -->
         <div v-if="show_modal" class="modal-backdrop" @click.self="show_modal = false">
@@ -81,9 +84,9 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button v-if="!edit_form.is_create" type="button" class="btn btn-danger" style="margin-right: auto" @click="soft_delete">删除接口</button>
+                    <button v-if="!edit_form.is_create" type="button" class="btn-action-red" style="margin-right: auto" @click="soft_delete">删除接口</button>
                     <button type="button" class="btn btn-secondary" @click="show_modal = false">取消</button>
-                    <button type="button" class="btn btn-primary" @click="save_edit">保存</button>
+                    <button type="button" class="btn-action-green" @click="save_edit">保存</button>
                 </div>
             </div>
         </div>
@@ -248,6 +251,53 @@
 </script>
 
 <style scoped>
+    .iface-page {
+        box-sizing: border-box;
+        background: #f5f7fa;
+        min-height: calc(100vh - 52px);
+        padding: 22px 10% 44px;
+    }
+    .page-hero {
+        position: relative;
+        text-align: center;
+        padding-bottom: 16px;
+        margin-bottom: 20px;
+        border-bottom: 1px solid #e5e7eb;
+    }
+    .hero-title {
+        margin: 0;
+        font-size: var(--fs-hero, 32px);
+        font-weight: 600;
+        color: #1f2937;
+    }
+    .hero-subtitle {
+        margin: 6px 0 0;
+        font-size: var(--fs-subtitle, 15px);
+        color: #6b7280;
+    }
+    .ghost-back-btn {
+        position: absolute;
+        left: 0;
+        bottom: 14px;
+        border: none;
+        background: transparent;
+        color: #555;
+        font-size: var(--fs-btn, 15px);
+        padding: 5px 10px;
+        border-radius: 5px;
+        cursor: pointer;
+    }
+    .ghost-back-btn:hover {
+        background-color: #e9ecef;
+        color: #1f2937;
+    }
+    .white-card {
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+        padding: 18px 20px;
+    }
     .modal-backdrop {
         position: fixed;
         top: 0; left: 0; right: 0; bottom: 0;

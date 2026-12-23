@@ -11,7 +11,7 @@
                 <option value="ts_to_date">时间戳 → 日期</option>
                 <option value="date_to_ts">日期 → 时间戳</option>
             </select>
-            <button class="btn btn-primary btn-sm" style="margin-left: 15px" :disabled="loading" @click="run">
+            <button class="btn-action-green btn-action-sm" style="margin-left: 15px" :disabled="loading" @click="run">
                 {{ loading ? '处理中...' : '转换' }}
             </button>
         </div>

@@ -1,5 +1,5 @@
 <template>
-    <div style="text-align: center;width: 100%;margin-top: 40px">
+    <div style="text-align: center;width: 100%;margin-top: 12px">
         <div v-for="group in groups" :key="group.second_tag_id" :id="'second-tag-' + group.second_tag_id" class="item-group">
             <div style="display: flex; align-items: center; margin-bottom: 15px">
                 <div style="flex: 1"></div>
@@ -131,9 +131,9 @@
                         </div>
                     </div>
                     <div class="modal-footer">
-                        <button v-if="!edit_form.is_create" type="button" class="btn btn-danger" style="margin-right: auto" @click="soft_delete">删除测试项</button>
+                        <button v-if="!edit_form.is_create" type="button" class="btn-action-red" style="margin-right: auto" @click="soft_delete">删除测试项</button>
                         <button type="button" class="btn btn-secondary" @click="show_modal = false">取消</button>
-                        <button type="button" class="btn btn-primary" @click="save_edit">保存</button>
+                        <button type="button" class="btn-action-green" @click="save_edit">保存</button>
                     </div>
                 </div>
             </div>
@@ -431,7 +431,12 @@
 
 <style scoped>
     .item-group{
-        margin-bottom: 80px;
+        margin-bottom: 24px;
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+        padding: 18px 20px;
     }
     .modal-overlay{
         position: fixed;

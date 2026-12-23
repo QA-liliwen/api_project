@@ -22,7 +22,29 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from api_app.views_test_item import *
 from api_app.view_tools_item import *
 from api_app.views_token import token_single, token_user, token_batch
-from api_app.api_flow.request_views import *
+from api_app.api_flow.request_views import (
+    change_par,
+    flow_globals_delete,
+    flow_globals_list,
+    flow_globals_save,
+    flow_meta,
+    flow_run,
+    flow_step_add,
+    flow_step_delete,
+    flow_step_save,
+    flow_step_variables,
+    flow_steps_reorder,
+    flow_tool_clone,
+    flow_tool_create,
+    flow_tool_delete,
+    flow_tool_detail,
+    flow_tool_save,
+    flow_tools_list,
+    legacy_request_tools_redirect,
+    legacy_run_tools_redirect,
+    legacy_set_tools_redirect,
+    request_help,
+)
 from api_app.views_log_inspector import (
     log_business_delete,
     log_business_save,
@@ -78,30 +100,29 @@ urlpatterns = [
     path('api/token/user/', token_user),
     path('api/token/batch/', token_batch),
 
-    # api_flow（接口流 / 原数据工厂）
-    path('change_par/', change_par),  # 修改全局变量，用于测试
-    path('request_tools/', request_tools),  # 接口工具首页
-    path('save_tools/', save_tools),  # 新建工具
-    re_path('del_tools/(?P<id>.+)/', del_tools),  # 删除工具
-    re_path('run_tools/(?P<id>.+)/', run_tools),  # 进入运行工具页
-    re_path('set_tools/(?P<id>.+)/', set_tools),  # 进入编辑工具页
-    path('request_tools_save_NameAndDes/', request_tools_save_NameAndDes),  # 保存工具标题和描述
-    path('request_tools_add_input/', request_tools_add_input),  # 增加一个输入all_inputs
-    path('get_request_tools_all_inputs/', get_request_tools_all_inputs),  # 获取输入all_inputs
-    path('request_tools_save_input/', request_tools_save_input),  # 保存一个输入all_inputs
-    path('request_tools_del_input/', request_tools_del_input),  # 删除一个输入all_inputs
-    path('request_tools_get_step/', request_tools_get_step),  # 获取步骤数据
-    re_path('request_tools_add_step/(?P<tid>.*)/', request_tools_add_step),  # 增加步骤
-    re_path('request_tools_save_step/(?P<sid>.*)/', request_tools_save_step),  # 保存步骤数据
-    re_path('request_tools_del_step/(?P<sid>.*)/', request_tools_del_step),  # 删除步骤
-    re_path('set_tools_test/(?P<id>.+)/', set_tools_test),  # 进入数据工具页
-    path('request_tools_get_log/', request_tools_get_log),  # 数据工具页 - 获取日志
-    re_path('request_tools_del_log/(?P<tid>.*)/', request_tools_del_log),  # 数据工具页 - 删除日志
-    path('request_tools_get_variable_log/', request_tools_get_variable_log),  # 数据工具页 - 获取步骤可用变量
-    path('tools_tool/tool_recheck_play/', tool_recheck_play),  # 数据工具页 - 运行正则检查工具
-    path('tools_tool/tool_diff_play/', tool_diff_play),  # 数据工具页 - diff_json工具
-    path('tools_run/', tools_run),  # 执行diy工具
-    path('request_help/', request_help),  # 教程页
+    # api_flow（接口流 / 原数据工厂 - REST JSON API）
+    path('api/flow/meta/', flow_meta),
+    path('api/flow/tools/', flow_tools_list),
+    path('api/flow/tools/create/', flow_tool_create),
+    path('api/flow/tools/<int:tool_id>/', flow_tool_detail),
+    path('api/flow/tools/<int:tool_id>/save/', flow_tool_save),
+    path('api/flow/tools/<int:tool_id>/delete/', flow_tool_delete),
+    path('api/flow/tools/<int:tool_id>/clone/', flow_tool_clone),
+    path('api/flow/tools/<int:tool_id>/steps/add/', flow_step_add),
+    path('api/flow/tools/<int:tool_id>/steps/reorder/', flow_steps_reorder),
+    path('api/flow/steps/<int:step_id>/save/', flow_step_save),
+    path('api/flow/steps/<int:step_id>/delete/', flow_step_delete),
+    path('api/flow/steps/<int:step_id>/variables/', flow_step_variables),
+    path('api/flow/run/', flow_run),
+    path('api/flow/globals/', flow_globals_list),
+    path('api/flow/globals/save/', flow_globals_save),
+    path('api/flow/globals/delete/', flow_globals_delete),
+    # 兼容旧入口重定向与示例回调 / 教程下载
+    path('change_par/', change_par),
+    path('request_help/', request_help),
+    path('request_tools/', legacy_request_tools_redirect),
+    re_path(r'^set_tools/(?P<id>\d+)/$', legacy_set_tools_redirect),
+    re_path(r'^run_tools/(?P<id>\d+)/$', legacy_run_tools_redirect),
 
     # 日志巡检平台（log_inspector）
     path('api/log_inspector/businesses/', log_businesses),

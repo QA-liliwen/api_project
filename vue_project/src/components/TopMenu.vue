@@ -8,7 +8,8 @@
              :class="{active: is_tag_active(tag)}">{{ tag.name }}</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link" href="/request_tools/">接口流</a>
+            <a class="nav-link" href="#" @click.prevent="go_api_flow()"
+             :class="{active: $route.path.indexOf('/api_flow') === 0}">接口流</a>
           </li>
           <li class="nav-item">
             <a class="nav-link" href="#" @click.prevent="go_tools()"
@@ -61,6 +62,11 @@
                     this.$router.push(path)
                 }
             },
+            go_api_flow(){
+                if (this.$route.path !== '/api_flow/') {
+                    this.$router.push('/api_flow/')
+                }
+            },
             go_tools(){
                 if (this.$route.path.indexOf('/tools/') !== 0) {
                     this.$router.push('/tools/')
@@ -93,10 +99,10 @@
     }
     .top-navbar.navbar-expand-sm .navbar-nav .nav-link {
         color: #777;
-        font-size: 14px;
+        font-size: var(--fs-nav, 15px);
         font-weight: 400;
-        line-height: 20px;
-        padding: 15px 15px;
+        line-height: 22px;
+        padding: 14px 16px;
         transition: none;
         outline: none;
         box-shadow: none;
