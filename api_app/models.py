@@ -5,6 +5,108 @@ from django.db import models
 TEST_ROLES = ['zhihui', 'exam', 'content', 'org', 'student', 'afterschool']
 
 
+# ==================== 0x 公共基础 ====================
+
+
+# 域名
+class DB_Domain(models.Model):
+    name = models.CharField('域名名称', null=True, blank=True, max_length=200, unique=True)
+    domain = models.CharField('域名', null=True, blank=True, max_length=200, unique=True)
+    app_server = models.CharField('App登录域名', null=True, blank=True, max_length=200)
+    is_default = models.BooleanField('默认项', default=False)
+    is_del = models.BooleanField('是否删除', default=False)
+
+    class Meta:
+        verbose_name = '01_域名表'
+        verbose_name_plural = '01_域名表'
+
+    def __str__(self):
+        return f"{self.name} {self.domain}"
+
+
+# 环境
+class DB_Env(models.Model):
+    name = models.CharField('域名名称', null=True, blank=True, max_length=50, unique=True)
+    env = models.CharField('环境', null=True, blank=True, max_length=200, unique=True)
+    is_default = models.BooleanField('默认项', default=False)
+    is_del = models.BooleanField('是否删除', default=False)
+
+    class Meta:
+        verbose_name = '02_环境表'
+        verbose_name_plural = '02_环境表'
+
+    def __str__(self):
+        return f"{self.name} {self.env}"
+
+
+# SQL 连接配置
+class DB_SqlEnv(models.Model):
+    env_name = models.CharField('环境名称', max_length=50, unique=True)  # 与 DB_Domain.domain 对应，如 devapi1.lingshi.com
+    host = models.CharField('主机', max_length=200)
+    port = models.IntegerField('端口', default=3306)
+    user = models.CharField('账号', max_length=100)
+    password = models.CharField('密码', max_length=200)
+    is_del = models.BooleanField('是否删除', default=False)
+
+    class Meta:
+        verbose_name = '03_SQL连接表'
+        verbose_name_plural = '03_SQL连接表'
+
+    def __str__(self):
+        return f"{self.env_name} {self.host}:{self.port}"
+
+
+# 工具箱
+# tool_key 同时作为前端组件映射 key 与后端注册表 key，上线后不得修改
+class DB_Tool(models.Model):
+    name = models.CharField('工具名称', max_length=100)
+    tool_key = models.CharField('工具标识', max_length=50, unique=True)
+    category = models.CharField('分类', max_length=50, null=True, blank=True)
+    description = models.TextField('工具说明', null=True, blank=True)
+    is_del = models.BooleanField('是否删除', default=False)
+    sort = models.IntegerField('序号', null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = '04_工具表'
+        verbose_name_plural = '04_工具表'
+
+    def __str__(self):
+        return f"{self.id} {self.name} ({self.tool_key})"
+
+
+# ==================== 1x 自动化测试 ====================
+
+
+# 一级标签
+class DB_FirstTag(models.Model):
+    name = models.CharField('一级标签名称', max_length=100, unique=True)
+    is_del = models.BooleanField('是否删除', default=False)
+    sort = models.IntegerField("序号", null=True, blank=True)
+
+    class Meta:
+        verbose_name = '11_一级标签'
+        verbose_name_plural = '11_一级标签'
+
+    def __str__(self):
+        return f"{self.id} {self.name}"
+
+
+# 二级标签
+class DB_SecondTag(models.Model):
+    first_tag = models.ForeignKey('DB_FirstTag', verbose_name='一级标签', on_delete=models.SET_NULL, null=True, blank=True)
+    name = models.CharField('二级标签名称', null=True, blank=True, max_length=100)
+    is_del = models.BooleanField('是否删除', default=False)
+    sort = models.IntegerField("序号", null=True, blank=True)
+
+    class Meta:
+        verbose_name = '12_二级标签'
+        verbose_name_plural = '12_二级标签'
+
+    def __str__(self):
+        return f"{self.first_tag_id}_{self.id} {self.name}"
+
+
 # 接口数据
 class DB_Interface(models.Model):
     name = models.CharField('接口名称', max_length=200)
@@ -19,8 +121,8 @@ class DB_Interface(models.Model):
     sort = models.IntegerField('序号', null=True, blank=True, default=0)
 
     class Meta:
-        verbose_name = '01_接口表'
-        verbose_name_plural = '01_接口表'
+        verbose_name = '13_接口表'
+        verbose_name_plural = '13_接口表'
 
     def __str__(self):
         return f"{self.id} {self.name} ({self.url})"
@@ -46,8 +148,8 @@ class DB_TestItem(models.Model):
     sort = models.IntegerField("序号", null=True, blank=True)
 
     class Meta:
-        verbose_name = '02_测试项表'
-        verbose_name_plural = '02_测试项表'
+        verbose_name = '14_测试项表'
+        verbose_name_plural = '14_测试项表'
 
     def __str__(self):
         return f"{self.id} {self.name}"
@@ -77,71 +179,11 @@ class DB_run_result(models.Model):
     report_file = models.CharField("测试报告文件名", max_length=255, blank=True, null=True, default="")
 
     class Meta:
-        verbose_name = '03_测试记录表'
-        verbose_name_plural = '03_测试记录表'
+        verbose_name = '15_测试记录表'
+        verbose_name_plural = '15_测试记录表'
 
     def __str__(self):
         return f"{self.id} {self.description} {self.test_items}"
-
-
-# 一级标签
-class DB_FirstTag(models.Model):
-    name = models.CharField('一级标签名称', max_length=100, unique=True)
-    is_del = models.BooleanField('是否删除', default=False)
-    sort = models.IntegerField("序号", null=True, blank=True)
-
-    class Meta:
-        verbose_name = '04_一级标签'
-        verbose_name_plural = '04_一级标签'
-
-    def __str__(self):
-        return f"{self.id} {self.name}"
-
-
-# 二级标签
-class DB_SecondTag(models.Model):
-    first_tag = models.ForeignKey('DB_FirstTag', verbose_name='一级标签', on_delete=models.SET_NULL, null=True, blank=True)
-    name = models.CharField('二级标签名称', null=True, blank=True, max_length=100)
-    is_del = models.BooleanField('是否删除', default=False)
-    sort = models.IntegerField("序号", null=True, blank=True)
-
-    class Meta:
-        verbose_name = '05_二级标签'
-        verbose_name_plural = '05_二级标签'
-
-    def __str__(self):
-        return f"{self.first_tag_id}_{self.id} {self.name}"
-
-
-# 域名
-class DB_Domain(models.Model):
-    name = models.CharField('域名名称', null=True, blank=True, max_length=200, unique=True)
-    domain = models.CharField('域名', null=True, blank=True, max_length=200, unique=True)
-    app_server = models.CharField('App登录域名', null=True, blank=True, max_length=200)
-    is_default = models.BooleanField('默认项', default=False)
-    is_del = models.BooleanField('是否删除', default=False)
-
-    class Meta:
-        verbose_name = '06_域名表'
-        verbose_name_plural = '06_域名表'
-
-    def __str__(self):
-        return f"{self.name} {self.domain}"
-
-
-# 环境
-class DB_Env(models.Model):
-    name = models.CharField('域名名称', null=True, blank=True, max_length=50, unique=True)
-    env = models.CharField('环境', null=True, blank=True, max_length=200, unique=True)
-    is_default = models.BooleanField('默认项', default=False)
-    is_del = models.BooleanField('是否删除', default=False)
-
-    class Meta:
-        verbose_name = '07_环境表'
-        verbose_name_plural = '07_环境表'
-
-    def __str__(self):
-        return f"{self.name} {self.env}"
 
 
 # 测试账号（按 环境+角色 维护映射；执行时按 环境+角色 解析用户名，批量获取 token）
@@ -152,8 +194,8 @@ class DB_TestAccount(models.Model):
     is_del = models.BooleanField('是否删除', default=False)
 
     class Meta:
-        verbose_name = '08_测试账号表'
-        verbose_name_plural = '08_测试账号表'
+        verbose_name = '16_测试账号表'
+        verbose_name_plural = '16_测试账号表'
         unique_together = ('env', 'role')
 
     def __str__(self):
@@ -168,50 +210,17 @@ class DB_HeaderTemplate(models.Model):
     is_del = models.BooleanField('是否删除', default=False)
 
     class Meta:
-        verbose_name = '09_请求头模板表'
-        verbose_name_plural = '09_请求头模板表'
+        verbose_name = '17_请求头模板表'
+        verbose_name_plural = '17_请求头模板表'
 
     def __str__(self):
         return f"{self.name}"
 
 
-# SQL 连接配置
-class DB_SqlEnv(models.Model):
-    env_name = models.CharField('环境名称', max_length=50, unique=True)  # 与 DB_Domain.domain 对应，如 devapi1.lingshi.com
-    host = models.CharField('主机', max_length=200)
-    port = models.IntegerField('端口', default=3306)
-    user = models.CharField('账号', max_length=100)
-    password = models.CharField('密码', max_length=200)
-    is_del = models.BooleanField('是否删除', default=False)
-
-    class Meta:
-        verbose_name = '10_SQL连接表'
-        verbose_name_plural = '10_SQL连接表'
-
-    def __str__(self):
-        return f"{self.env_name} {self.host}:{self.port}"
+# ==================== 2x 数据流（接口流 / api_flow） ====================
 
 
-# 工具箱
-# tool_key 同时作为前端组件映射 key 与后端注册表 key，上线后不得修改
-class DB_Tool(models.Model):
-    name = models.CharField('工具名称', max_length=100)
-    tool_key = models.CharField('工具标识', max_length=50, unique=True)
-    category = models.CharField('分类', max_length=50, null=True, blank=True)
-    description = models.TextField('工具说明', null=True, blank=True)
-    is_del = models.BooleanField('是否删除', default=False)
-    sort = models.IntegerField('序号', null=True, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        verbose_name = '11_工具表'
-        verbose_name_plural = '11_工具表'
-
-    def __str__(self):
-        return f"{self.id} {self.name} ({self.tool_key})"
-
-
-# 接口请求工具表（接口流 / api_flow）
+# 接口请求工具表
 class DB_request_tools(models.Model):
     name = models.CharField('工具名字', max_length=200, default='新工具')
     des = models.TextField('工具描述', blank=True, default='')
@@ -222,14 +231,14 @@ class DB_request_tools(models.Model):
     updated_at = models.DateTimeField('更新时间', auto_now=True)
 
     class Meta:
-        verbose_name = '12_接口流工具表'
-        verbose_name_plural = '12_接口流工具表'
+        verbose_name = '21_接口流工具表'
+        verbose_name_plural = '21_接口流工具表'
 
     def __str__(self):
         return str(self.name)
 
 
-# 接口请求信息（接口流 / api_flow）
+# 接口请求信息
 class DB_request_steps(models.Model):
     tool = models.ForeignKey(
         'DB_request_tools',
@@ -262,15 +271,15 @@ class DB_request_steps(models.Model):
     request_proxy = models.BooleanField('是否加代理', default=False)
 
     class Meta:
-        verbose_name = '13_接口流步骤表'
-        verbose_name_plural = '13_接口流步骤表'
+        verbose_name = '22_接口流步骤表'
+        verbose_name_plural = '22_接口流步骤表'
         ordering = ['order', 'id']
 
     def __str__(self):
         return f"[{self.tool_id}] {self.order}_{self.name}"
 
 
-# 接口工具全局变量表（接口流 / api_flow）
+# 接口工具全局变量表
 class DB_request_PAR(models.Model):
     name = models.CharField('变量名', max_length=100, unique=True)
     code = models.TextField('变量值', blank=True, default='')
@@ -278,14 +287,14 @@ class DB_request_PAR(models.Model):
     updated_at = models.DateTimeField('更新时间', auto_now=True)
 
     class Meta:
-        verbose_name = '14_接口流全局变量表'
-        verbose_name_plural = '14_接口流全局变量表'
+        verbose_name = '23_接口流全局变量表'
+        verbose_name_plural = '23_接口流全局变量表'
 
     def __str__(self):
         return str(self.name)
 
 
-# 接口流运行日志表（接口流 / api_flow）
+# 接口流运行日志表
 class DB_request_run_log(models.Model):
     tool = models.ForeignKey(
         'DB_request_tools',
@@ -304,8 +313,8 @@ class DB_request_run_log(models.Model):
     created_at = models.DateTimeField('执行时间', auto_now_add=True, db_index=True)
 
     class Meta:
-        verbose_name = '15_接口流运行日志表'
-        verbose_name_plural = '15_接口流运行日志表'
+        verbose_name = '24_接口流运行日志表'
+        verbose_name_plural = '24_接口流运行日志表'
         ordering = ['-id']
         indexes = [
             models.Index(fields=['tool', '-id']),
@@ -324,3 +333,167 @@ class DB_request_run_log(models.Model):
 
     def __str__(self):
         return f"#{self.id} tool={self.tool_id} [{self.status}]"
+
+
+# 业务巡检配置表 — 页面一级菜单数据源
+class DB_LogBusiness(models.Model):
+    name = models.CharField('业务名称', max_length=100, unique=True)
+    code = models.CharField('业务标识', max_length=50, unique=True)
+    sls_endpoint = models.CharField('SLS Endpoint', max_length=200, default='cn-hangzhou.log.aliyuncs.com')
+    sls_project = models.CharField('SLS Project', max_length=100, blank=True, default='')
+    sls_logstore = models.CharField('SLS Logstore', max_length=100, blank=True, default='')
+    topic_exclude_prefixes = models.JSONField('排除Topic前缀', default=list, blank=True)
+    topic_include_prefixes = models.JSONField('白名单Topic前缀', default=list, blank=True)
+    extra_topic_filter = models.CharField('附加SLS检索子句', max_length=500, blank=True, default='')
+    subject_envs = models.JSONField('URL环境过滤', default=list, blank=True)
+    default_dev_owner = models.CharField('默认开发', max_length=50, blank=True, default='')
+    default_qa_owner = models.CharField('默认测试', max_length=50, blank=True, default='')
+    enabled_scopes = models.JSONField('巡检范围', default=list, blank=True)
+    analysis_params = models.JSONField('窗口与阈值配置', default=dict, blank=True)
+    tapd_workspace_id = models.CharField('TAPD工作区ID', max_length=50, blank=True, default='')
+    tapd_iteration_id = models.CharField('默认TAPD迭代ID', max_length=50, blank=True, default='')
+    tapd_iteration_name = models.CharField('默认TAPD迭代名称', max_length=100, blank=True, default='')
+    wecom_group = models.CharField('企微群名/Webhook', max_length=200, blank=True, default='')
+    is_active = models.BooleanField('参与定时巡检', default=True)
+    is_del = models.BooleanField('是否删除', default=False)
+    sort = models.IntegerField('排序', default=0)
+    created_at = models.DateTimeField('创建时间', auto_now_add=True)
+    updated_at = models.DateTimeField('更新时间', auto_now=True)
+
+    class Meta:
+        verbose_name = '31_日志巡检业务表'
+        verbose_name_plural = '31_日志巡检业务表'
+        ordering = ['sort', 'id']
+
+    def __str__(self):
+        return f"{self.name} ({self.code})"
+
+
+# 巡检执行记录表
+class DB_LogInspectionRun(models.Model):
+    TRIGGER_CHOICES = [
+        ('scheduled', '定时'),
+        ('manual', '手动'),
+    ]
+    STATUS_CHOICES = [
+        ('running', '运行中'),
+        ('success', '成功'),
+        ('partial', '部分成功'),
+        ('failed', '失败'),
+    ]
+
+    business = models.ForeignKey(
+        'DB_LogBusiness',
+        verbose_name='所属业务',
+        on_delete=models.CASCADE,
+        related_name='inspection_runs',
+    )
+    trigger_type = models.CharField('触发方式', max_length=20, choices=TRIGGER_CHOICES, default='manual')
+    triggered_by = models.CharField('触发人', max_length=50, blank=True, default='')
+    status = models.CharField('执行状态', max_length=20, choices=STATUS_CHOICES, default='running', db_index=True)
+    window_start = models.DateTimeField('主窗口开始')
+    window_end = models.DateTimeField('主窗口结束')
+    section_statuses = models.JSONField('各类型状态', default=dict, blank=True)
+    timing = models.JSONField('阶段耗时', default=dict, blank=True)
+    overview_data = models.JSONField('巡检概览数据', default=dict, blank=True)
+    error_message = models.TextField('整体异常信息', blank=True, default='')
+    started_at = models.DateTimeField('开始时间', auto_now_add=True, db_index=True)
+    finished_at = models.DateTimeField('结束时间', null=True, blank=True)
+
+    class Meta:
+        verbose_name = '32_日志巡检执行记录表'
+        verbose_name_plural = '32_日志巡检执行记录表'
+        ordering = ['-id']
+        indexes = [
+            models.Index(fields=['business', '-id']),
+        ]
+
+    def __str__(self):
+        return f"#{self.id} {self.business.name} [{self.status}]"
+
+
+# 候选 Bug 表 — 中间区域卡片数据源
+class DB_LogBugCandidate(models.Model):
+    REVIEW_STATUS_CHOICES = [
+        ('pending', '待处理'),
+        ('submitted', '已提单'),
+        ('ignored', '已忽略'),
+    ]
+
+    run = models.ForeignKey(
+        'DB_LogInspectionRun',
+        verbose_name='所属巡检批次',
+        on_delete=models.CASCADE,
+        related_name='candidates',
+    )
+    business = models.ForeignKey(
+        'DB_LogBusiness',
+        verbose_name='所属业务',
+        on_delete=models.CASCADE,
+        related_name='candidates',
+    )
+    scope_type = models.CharField('巡检类型', max_length=30, db_index=True)
+    fingerprint = models.CharField('去重指纹', max_length=128, db_index=True)
+    candidate_code = models.CharField('候选编号', max_length=50)
+    priority = models.CharField('优先级', max_length=10, default='P2')
+    title = models.CharField('标题', max_length=300)
+    module_name = models.CharField('模块名', max_length=100, blank=True, default='')
+    environment = models.CharField('环境', max_length=200, blank=True, default='')
+    account = models.CharField('账号', max_length=200, blank=True, default='')
+    problem = models.TextField('问题描述', blank=True, default='')
+    expected = models.TextField('预期结果', blank=True, default='')
+    actual = models.TextField('实际结果', blank=True, default='')
+    code_location = models.CharField('代码位置摘要', max_length=300, blank=True, default='')
+    log_samples = models.TextField('日志举例', blank=True, default='')
+    code_paths = models.TextField('代码问题路径', blank=True, default='')
+    log_evidence = models.JSONField('结构化SLS证据包', default=dict, blank=True)
+    review_status = models.CharField(
+        '审核状态',
+        max_length=20,
+        choices=REVIEW_STATUS_CHOICES,
+        default='pending',
+        db_index=True,
+    )
+    ignore_reason = models.CharField('忽略原因', max_length=300, blank=True, default='')
+    tapd_bug_id = models.CharField('TAPD Bug ID', max_length=50, blank=True, default='')
+    updated_at = models.DateTimeField('更新时间', auto_now=True)
+
+    class Meta:
+        verbose_name = '33_日志巡检候选Bug表'
+        verbose_name_plural = '33_日志巡检候选Bug表'
+        ordering = ['id']
+        indexes = [
+            models.Index(fields=['run', 'scope_type', 'review_status']),
+            models.Index(fields=['business', 'fingerprint']),
+        ]
+
+    def __str__(self):
+        return f"{self.candidate_code} {self.title[:40]}"
+
+
+# TAPD 提单审计表
+class DB_LogTapdSubmitLog(models.Model):
+    candidate = models.ForeignKey(
+        'DB_LogBugCandidate',
+        verbose_name='关联候选',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='submit_logs',
+    )
+    workspace_id = models.CharField('TAPD工作区', max_length=50, blank=True, default='')
+    tapd_bug_id = models.CharField('TAPD Bug ID', max_length=50, blank=True, default='')
+    submitted_by = models.CharField('提交人', max_length=50, blank=True, default='')
+    request_fields = models.JSONField('提单字段快照', default=dict, blank=True)
+    response_raw = models.JSONField('TAPD原始响应', default=dict, blank=True)
+    is_success = models.BooleanField('是否成功', default=False)
+    error_message = models.TextField('失败原因', blank=True, default='')
+    created_at = models.DateTimeField('提交时间', auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = '34_日志巡检TAPD提单审计表'
+        verbose_name_plural = '34_日志巡检TAPD提单审计表'
+        ordering = ['-id']
+
+    def __str__(self):
+        return f"#{self.id} bug={self.tapd_bug_id or '-'} ok={self.is_success}"

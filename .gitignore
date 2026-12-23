@@ -11,3 +11,4 @@ api_app/data/xlsx/
 api_app/data/temp/
 api_app/data/custom_runs/
 node_modules/
+.env

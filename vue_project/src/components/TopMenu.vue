@@ -8,16 +8,20 @@
              :class="{active: is_tag_active(tag)}">{{ tag.name }}</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link" href="#" @click.prevent="go_tools()"
-             :class="{active: $route.path.indexOf('/tools/') === 0}">工具箱</a>
+            <a class="nav-link" href="/request_tools/">接口流</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link" href="/request_tools/">接口流</a>
+            <a class="nav-link" href="#" @click.prevent="go_tools()"
+             :class="{active: $route.path.indexOf('/tools/') === 0}">工具集合</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" @click.prevent="go_log_inspector()"
+             :class="{active: $route.path.indexOf('/log_inspector') === 0}">日志巡检</a>
           </li>
         </ul>
         <ul class="navbar-nav ms-auto">
           <li class="nav-item">
-            <a class="nav-link" href="https://172.16.1.240:8443/job/Exam_APITest_Platform_Job/" target="_blank">Jenkins</a>
+            <a class="nav-link" href="https://192.168.50.154:8443/login?from=%2Fjob%2FExam_APITest_Platform_Job%2F" target="_blank">Jenkins</a>
           </li>
           <li class="nav-item">
             <a class="nav-link" href="/admin/" target="_blank">后台</a>
@@ -60,6 +64,11 @@
             go_tools(){
                 if (this.$route.path.indexOf('/tools/') !== 0) {
                     this.$router.push('/tools/')
+                }
+            },
+            go_log_inspector(){
+                if (this.$route.path.indexOf('/log_inspector') !== 0) {
+                    this.$router.push('/log_inspector/')
                 }
             }
         },

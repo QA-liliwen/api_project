@@ -54,3 +54,45 @@ class DBRequestRunLogAdmin(admin.ModelAdmin):
     list_display = ('id', 'tool', 'domain_name', 'env_name', 'status', 'duration_ms', 'created_at')
     list_filter = ('tool', 'status', 'env_name')
     readonly_fields = ('created_at',)
+
+
+@admin.register(DB_LogBusiness)
+class DBLogBusinessAdmin(admin.ModelAdmin):
+    list_display = (
+        'id', 'name', 'code', 'sls_project', 'sls_logstore',
+        'default_dev_owner', 'default_qa_owner', 'tapd_workspace_id',
+        'is_active', 'is_del', 'sort',
+    )
+    list_editable = ('is_active', 'is_del', 'sort')
+    list_filter = ('is_active', 'is_del', 'sls_project')
+    search_fields = ('name', 'code', 'sls_project', 'sls_logstore', 'default_dev_owner', 'default_qa_owner')
+
+
+@admin.register(DB_LogInspectionRun)
+class DBLogInspectionRunAdmin(admin.ModelAdmin):
+    list_display = (
+        'id', 'business', 'trigger_type', 'triggered_by',
+        'status', 'window_start', 'window_end', 'started_at', 'finished_at',
+    )
+    list_filter = ('business', 'trigger_type', 'status')
+    search_fields = ('business__name', 'triggered_by', 'error_message')
+    readonly_fields = ('started_at',)
+
+
+@admin.register(DB_LogBugCandidate)
+class DBLogBugCandidateAdmin(admin.ModelAdmin):
+    list_display = (
+        'id', 'candidate_code', 'business', 'run', 'scope_type',
+        'priority', 'title', 'review_status', 'tapd_bug_id', 'updated_at',
+    )
+    list_filter = ('business', 'scope_type', 'priority', 'review_status')
+    search_fields = ('candidate_code', 'title', 'fingerprint', 'tapd_bug_id', 'module_name')
+    readonly_fields = ('updated_at',)
+
+
+@admin.register(DB_LogTapdSubmitLog)
+class DBLogTapdSubmitLogAdmin(admin.ModelAdmin):
+    list_display = ('id', 'candidate', 'workspace_id', 'tapd_bug_id', 'submitted_by', 'is_success', 'created_at')
+    list_filter = ('is_success', 'workspace_id')
+    search_fields = ('tapd_bug_id', 'submitted_by', 'error_message')
+    readonly_fields = ('created_at',)
