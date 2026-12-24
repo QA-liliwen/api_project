@@ -47,6 +47,7 @@ def token_user(request):
             app_server=data.get('app_server'),
             systems=data.get('systems') or data.get('system') or ('oss', 'app'),
             is_trustee=_to_bool(data.get('is_trustee'), False),
+            include_app_roles=_to_bool(data.get('include_app_roles'), True),
             use_cache=_to_bool(data.get('use_cache'), True),
             force_refresh=_to_bool(data.get('force_refresh'), False),
         )
@@ -83,6 +84,7 @@ def token_batch(request):
             systems=data.get('systems') or ('oss', 'app'),
             trustee_usernames=trustee_usernames,
             use_env_roles=_to_bool(data.get('use_env_roles'), False),
+            include_app_roles=_to_bool(data.get('include_app_roles'), True),
             use_cache=_to_bool(data.get('use_cache'), True),
             force_refresh=_to_bool(data.get('force_refresh'), False),
         )

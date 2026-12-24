@@ -589,3 +589,122 @@ def app_login(username, password, app_server):
     if not token:
         raise ToolError("app 登录返回中缺少 token")
     return data
+
+
+# ==================== App 示例角色（校长 / 老师 / 学生）切换提取 ====================
+APP_PRINCIPAL_ROLE = 'groupAdmin'
+APP_EXAMPLE_ROLES = (
+    ('teacher', '老师', 'groupTeacher'),
+    ('student', '学生', 'groupMember'),
+)
+
+
+def _example_auth_request(method, auth_host, path, current, principal_token):
+    cur = _app_identity(current)
+    if not all(cur):
+        raise ToolError('校区会话身份不完整')
+    username = str((current.get('user') or {}).get('username') or '')
+    headers = _session_headers(*cur, auth_host, username)
+    try:
+        resp = _direct_request(
+            method,
+            f'https://{auth_host}/center/services/rest/auth/example/{path}',
+            params={'serino': int(time.time() * 1000) % 1000000, 'token': principal_token},
+            headers=headers,
+            data=b'' if method == 'PUT' else None,
+            verify=False,
+            timeout=10,
+            allow_redirects=False,
+        )
+        body = resp.json()
+    except (requests.RequestException, ValueError):
+        raise ToolError('示例角色接口请求失败') from None
+    code = str(body.get('code')) if isinstance(body, dict) else ''
+    if resp.status_code != 200 or code != '0':
+        suffix = f'（{code}）' if code.lstrip('-').isdigit() else ''
+        raise ToolError(f'示例角色接口返回失败{suffix}')
+    return body
+
+
+def _role_item(label, pdata=None, *, role='', error=''):
+    if not pdata:
+        return {
+            'label': label,
+            'role': role,
+            'user_id': '',
+            'server_id': '',
+            'token': '',
+            'error': str(error),
+        }
+    u = pdata.get('user') or {}
+    token = str(pdata.get('token') or '')
+    uid = str(u.get('userId') or (token.split(':')[0] if ':' in token else ''))
+    sid = str(u.get('serverId') or (token.split(':')[-1].rstrip('v') if ':' in token else ''))
+    return {
+        'label': label,
+        'role': str(u.get('role') or role),
+        'user_id': uid,
+        'server_id': sid,
+        'token': token,
+    }
+
+
+# 基于 password_login 返回的校长身份，依次拉取 校长 / 老师 / 学生 三个角色的 token 与 user_id
+# auth_host: 测试/预发布用 app_server，生产用 center.51tyty.com
+def fetch_app_three_roles(principal_pdata, auth_host, username=''):
+    u = principal_pdata.get('user') or {}
+    if username and not u.get('username'):
+        principal_pdata = {**principal_pdata, 'user': {**u, 'username': username}}
+        u = principal_pdata['user']
+
+    role = str(u.get('role') or '')
+    if role != APP_PRINCIPAL_ROLE:
+        # 非校长账号，按自身角色归位，不调示例角色接口
+        roles = {}
+        if role == 'groupTeacher':
+            roles['teacher'] = _role_item('老师', principal_pdata, role=role)
+        elif role == 'groupMember':
+            roles['student'] = _role_item('学生', principal_pdata, role=role)
+        else:
+            roles['principal'] = _role_item('当前角色', principal_pdata, role=role)
+        return roles
+
+    roles = {'principal': _role_item('校长', principal_pdata, role=APP_PRINCIPAL_ROLE)}
+    principal_token = str(principal_pdata.get('token') or '')
+    inst_id = str(u.get('instId') or '')
+
+    try:
+        body = _example_auth_request('GET', auth_host, 'accounts', principal_pdata, principal_token)
+    except ToolError as exc:
+        for key, label, target_role in APP_EXAMPLE_ROLES:
+            roles[key] = _role_item(label, role=target_role, error=exc)
+        return roles
+
+    accounts_all = body.get('accounts') or []
+    current = principal_pdata
+    for key, label, target_role in APP_EXAMPLE_ROLES:
+        try:
+            eligible = {
+                str(a['userId']): a for a in accounts_all
+                if isinstance(a, dict)
+                and str(a.get('instId')) == inst_id
+                and a.get('role') == target_role
+                and str(a.get('enabled')).lower() == 'true'
+                and a.get('userId')
+            }
+            if len(eligible) != 1:
+                raise ToolError(f'该校区没有唯一可用的{label}示例身份')
+            uid, acc = next(iter(eligible.items()))
+            switched = _example_auth_request(
+                'PUT', auth_host, f'account/switch/{inst_id}/{uid}', current, principal_token
+            )
+            sw_user = switched.get('user') or {}
+            if not sw_user.get('username'):
+                switched = {**switched, 'user': {**sw_user, 'username': acc.get('username') or username}}
+            if not switched.get('token'):
+                raise ToolError(f'{label}示例身份切换响应缺少 token')
+            current = switched
+            roles[key] = _role_item(label, switched, role=target_role)
+        except ToolError as exc:
+            roles[key] = _role_item(label, role=target_role, error=exc)
+    return roles

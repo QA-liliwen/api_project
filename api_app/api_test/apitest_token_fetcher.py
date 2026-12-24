@@ -36,6 +36,7 @@ def fetch_tokens(
         app_server=app_server,
         systems=systems,
         trustee_usernames=trustee_usernames,
+        include_app_roles=False,
         use_cache=use_cache,
         force_refresh=force_refresh,
     )

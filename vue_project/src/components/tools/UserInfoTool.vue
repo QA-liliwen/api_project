@@ -190,17 +190,46 @@
                 const build = (path, payload) =>
                     `curl -X POST "${origin}${path}" -H "Content-Type: application/json" -d '${JSON.stringify(payload)}'`;
                 const sampleSid = this.env === 'pre' ? '1001' : (this.env === 'prod' ? '1' : '1201');
-                const sampleOssToken = `728355:xxx_oss_token:${sampleSid}v`;
-                const sampleAppToken = `728355:xxx_app_token:${sampleSid}v`;
+                const sampleUid = '728355';
+                const sampleTeacherUid = '728356';
+                const sampleStudentUid = '728357';
+                const sampleOssToken = `${sampleUid}:xxx_oss_token:${sampleSid}v`;
+                const sampleAppToken = `${sampleUid}:xxx_principal_token:${sampleSid}v`;
+                const sampleAppRoles = {
+                    principal: {
+                        label: '校长',
+                        role: 'groupAdmin',
+                        user_id: sampleUid,
+                        server_id: sampleSid,
+                        token: sampleAppToken,
+                    },
+                    teacher: {
+                        label: '老师',
+                        role: 'groupTeacher',
+                        user_id: sampleTeacherUid,
+                        server_id: sampleSid,
+                        token: `${sampleTeacherUid}:xxx_teacher_token:${sampleSid}v`,
+                    },
+                    student: {
+                        label: '学生',
+                        role: 'groupMember',
+                        user_id: sampleStudentUid,
+                        server_id: sampleSid,
+                        token: `${sampleStudentUid}:xxx_student_token:${sampleSid}v`,
+                    },
+                };
                 const batchTokens = {};
                 batchUsers.forEach(u => {
                     batchTokens[u] = {
                         username: u,
                         is_trustee: false,
                         oss_token: sampleOssToken,
+                        oss_user_id: sampleUid,
                         oss_server_id: sampleSid,
                         app_token: sampleAppToken,
+                        app_user_id: sampleUid,
                         app_server_id: sampleSid,
+                        app_roles: sampleAppRoles,
                         oss_from_cache: false,
                         app_from_cache: false,
                         errors: {},
@@ -231,11 +260,15 @@
                                 domain: cfg.domain,
                                 env: envSeg,
                                 token: sampleOssToken,
+                                user_id: sampleUid,
                                 server_id: sampleSid,
                                 oss_token: sampleOssToken,
+                                oss_user_id: sampleUid,
                                 oss_server_id: sampleSid,
                                 app_token: '',
+                                app_user_id: '',
                                 app_server_id: '',
+                                app_roles: {},
                                 from_cache: false,
                                 note: '',
                                 errors: {},
@@ -246,7 +279,7 @@
                     {
                         key: 'user',
                         label: '复制单账号全端 cURL',
-                        desc: '单账号 × 全端（oss + app）',
+                        desc: '单账号 × 全端（OSS + App 校长/老师/学生三角色）',
                         path: '/api/token/user/',
                         curl: build('/api/token/user/', {
                             username: user,
@@ -265,11 +298,15 @@
                                 domain: cfg.domain,
                                 env: envSeg,
                                 token: sampleOssToken,
+                                user_id: sampleUid,
                                 server_id: sampleSid,
                                 oss_token: sampleOssToken,
+                                oss_user_id: sampleUid,
                                 oss_server_id: sampleSid,
                                 app_token: sampleAppToken,
+                                app_user_id: sampleUid,
                                 app_server_id: sampleSid,
+                                app_roles: sampleAppRoles,
                                 from_cache: false,
                                 note: '',
                                 errors: {},
@@ -280,7 +317,7 @@
                     {
                         key: 'batch',
                         label: '复制多账号批量 cURL',
-                        desc: '多账号 × 批量获取（也支持 use_env_roles: true）',
+                        desc: '多账号 × 批量获取（含三角色，也支持 use_env_roles: true）',
                         path: '/api/token/batch/',
                         curl: build('/api/token/batch/', {
                             usernames: batchUsers,

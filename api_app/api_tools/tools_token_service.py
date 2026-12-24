@@ -7,6 +7,7 @@ from api_app.api_tools.tools_auth_client import (
     FIXED_PASSWORDS,
     app_login,
     ensure_temp_password,
+    fetch_app_three_roles,
     find_trustee_courses,
     get_dim_token,
     is_trustee_token,
@@ -14,7 +15,7 @@ from api_app.api_tools.tools_auth_client import (
     password_login,
     read_cached_platform_token,
     save_platform_token,
-    switch_to_trustee_inst,
+    switch_to_campus,
 )
 
 # dim accessToken 统一从测试环境获取
@@ -39,14 +40,22 @@ def extract_server_id(token):
     return token.split(':')[-1].rstrip('v')
 
 
+def extract_user_id(token):
+    """从 token 首段提取 userId（如 728355:xxx:1201v -> 728355）"""
+    if not token or not isinstance(token, str) or ':' not in token:
+        return ''
+    return token.split(':', 1)[0]
+
+
 def clear_token_cache():
     """清空进程内 Token 内存缓存"""
     with _CACHE_LOCK:
         _TOKEN_CACHE.clear()
 
 
-def _cache_key(domain, env_seg, username, is_trustee, system):
-    return (domain, env_seg, username, bool(is_trustee), system)
+def _cache_key(domain, env_seg, username, is_trustee, system, include_app_roles=False):
+    roles_flag = bool(include_app_roles) if system == 'app' else False
+    return (domain, env_seg, username, bool(is_trustee), system, roles_flag)
 
 
 def _cache_get(key):
@@ -61,7 +70,7 @@ def _cache_get(key):
         return entry
 
 
-def _cache_set(key, token, note=''):
+def _cache_set(key, token, *, user_id='', note='', app_roles=None):
     if not token:
         return
     now = time.monotonic()
@@ -72,8 +81,10 @@ def _cache_set(key, token, note=''):
                 _TOKEN_CACHE.pop(k, None)
         _TOKEN_CACHE[key] = {
             'token': token,
+            'user_id': str(user_id or extract_user_id(token)),
             'server_id': extract_server_id(token),
             'note': note or '',
+            'app_roles': dict(app_roles) if isinstance(app_roles, dict) else {},
             'expires_at': now + TOKEN_CACHE_TTL,
         }
 
@@ -194,10 +205,11 @@ def _fetch_batch_core(
     *,
     systems=('oss', 'app'),
     trustee_usernames=(),
+    include_app_roles=True,
     use_cache=True,
     force_refresh=False,
 ):
-    """核心批量取 Token 引擎：按需登端、共享同批次 dim_token、支持按端 10 分钟缓存与失败原因透出"""
+    """核心批量取 Token 引擎：按需登端、共享同批次 dim_token、支持按端 10 分钟缓存与 App 三角色提取"""
     target_systems = _normalize_systems(systems)
     trustee_set = {str(u).strip() for u in (trustee_usernames or ()) if str(u).strip()}
 
@@ -218,9 +230,12 @@ def _fetch_batch_core(
             'username': username,
             'is_trustee': is_trustee,
             'oss_token': '',
+            'oss_user_id': '',
             'oss_server_id': '',
             'app_token': '',
+            'app_user_id': '',
             'app_server_id': '',
+            'app_roles': {},
             'oss_from_cache': False,
             'app_from_cache': False,
             'errors': {},
@@ -229,13 +244,19 @@ def _fetch_batch_core(
         to_fetch = []
         for sys_name in target_systems:
             if use_cache and not force_refresh:
-                cached = _cache_get(_cache_key(domain, env_seg, username, is_trustee, sys_name))
+                cached = _cache_get(
+                    _cache_key(domain, env_seg, username, is_trustee, sys_name, include_app_roles)
+                )
                 if cached:
                     item[f'{sys_name}_token'] = cached['token']
+                    item[f'{sys_name}_user_id'] = cached['user_id']
                     item[f'{sys_name}_server_id'] = cached['server_id']
                     item[f'{sys_name}_from_cache'] = True
-                    if sys_name == 'app' and cached['note']:
-                        item['note'] = cached['note']
+                    if sys_name == 'app':
+                        if cached['note']:
+                            item['note'] = cached['note']
+                        if cached.get('app_roles'):
+                            item['app_roles'] = dict(cached['app_roles'])
                     continue
             to_fetch.append(sys_name)
         results[username] = item
@@ -293,33 +314,63 @@ def _fetch_batch_core(
             raise ToolError(f"临时密码不可用（{temp['error']}）")
         return login_fn(username, temp['password'], login_base)
 
+    auth_host = 'center.51tyty.com' if pw_profile == 'prod' else app_server
+
     def login_one(username, system):
+        if system == 'app' and include_app_roles:
+            # 需要拉取 App 三角色（校长/老师/学生）时，优先用 password_login 拿到完整身份
+            try:
+                pdata = login_data(username, 'app', login_fn=password_login)
+                tok = pdata.get('token') or ''
+                uid = str((pdata.get('user') or {}).get('userId') or extract_user_id(tok))
+                roles = fetch_app_three_roles(pdata, auth_host, username)
+                return tok, uid, roles, ''
+            except ToolError as e:
+                try:
+                    data = login_data(username, 'app', login_fn=app_login)
+                    tok = data.get('token') or ''
+                    uid = str(data.get('userId') or extract_user_id(tok))
+                    print(
+                        f"[token_service] 环境[{env_seg}] 账号 {username} 的 app token 回落 "
+                        f"V2/Login 获取成功（password_login 失败：{e}）"
+                    )
+                    return tok, uid, {}, ''
+                except ToolError as fallback_err:
+                    e = fallback_err
+                print(f"[token_service] 环境[{env_seg}] 账号 {username} 的 app token 获取失败：{e}")
+                return '', '', {}, str(e)
+
         try:
-            return login_data(username, system)['token'], ''
+            data = login_data(username, system)
+            tok = data.get('token') or ''
+            uid = str(data.get('userId') or (data.get('user') or {}).get('userId') or extract_user_id(tok))
+            return tok, uid, {}, ''
         except ToolError as e:
             if system == 'app':
                 try:
-                    token = login_data(username, system, login_fn=password_login)['token']
+                    pdata = login_data(username, system, login_fn=password_login)
+                    tok = pdata.get('token') or ''
+                    uid = str((pdata.get('user') or {}).get('userId') or extract_user_id(tok))
                     print(
                         f"[token_service] 环境[{env_seg}] 账号 {username} 的 app token 回落 "
                         f"password_login 获取成功（V2/Login 失败：{e}）"
                     )
-                    return token, ''
+                    return tok, uid, {}, ''
                 except ToolError as fallback_err:
                     e = fallback_err
             print(f"[token_service] 环境[{env_seg}] 账号 {username} 的 {system} token 获取失败：{e}")
-            return '', str(e)
+            return '', '', {}, str(e)
 
     def login_trustee(username):
         try:
             data = login_data(username, 'app')
         except ToolError as e:
-            return '', f"跳过（获取失败：{e}）", str(e)
+            return '', '', {}, f"跳过（获取失败：{e}）", str(e)
 
         trustees = find_trustee_courses(data.get('courses'), pw_profile)
         if not trustees:
             msg = '账号无托管身份'
-            return '', f'跳过（获取失败：{msg}）', msg
+            return '', '', {}, f'跳过（获取失败：{msg}）', msg
 
         inst = trustees[0]
         tgt_uid = str(inst.get('userId') or '')
@@ -329,7 +380,16 @@ def _fetch_batch_core(
         token = data.get('token') or ''
         if is_trustee_token(token, inst):
             save_platform_token(tgt_iid, tgt_uid, token)
-            return token, f"提取成功{inst_label}", ''
+            roles = {}
+            if include_app_roles:
+                try:
+                    pdata = login_data(username, 'app', login_fn=password_login)
+                    if is_trustee_token(pdata.get('token') or '', inst):
+                        roles = fetch_app_three_roles(pdata, auth_host, username)
+                        token = pdata.get('token') or token
+                except ToolError:
+                    pass
+            return token, extract_user_id(token) or tgt_uid, roles, f"提取成功{inst_label}", ''
 
         why = None
         pw = fixed_pw_map.get(username)
@@ -341,40 +401,54 @@ def _fetch_batch_core(
         if pw:
             try:
                 pdata = password_login(username, pw, app_server)
-                new_t, why = switch_to_trustee_inst(pdata, app_server, username, tgt_iid, tgt_uid)
-                if new_t:
+                switched, why = switch_to_campus(pdata, app_server, username, tgt_iid, tgt_uid)
+                if switched and switched.get('token'):
+                    new_t = switched['token']
                     save_platform_token(tgt_iid, tgt_uid, new_t)
-                    return new_t, f'提取成功{inst_label}', ''
+                    roles = fetch_app_three_roles(switched, auth_host, username) if include_app_roles else {}
+                    uid = str((switched.get('user') or {}).get('userId') or extract_user_id(new_t) or tgt_uid)
+                    return new_t, uid, roles, f'提取成功{inst_label}', ''
             except ToolError as e:
                 why = f'密码登录失败：{e}'
 
         tok, ts = read_cached_platform_token(tgt_iid, tgt_uid)
         if tok:
-            return tok, f'备用（平台缓存，获取时间 {ts}；自动切换失败：{why}）', ''
+            return tok, extract_user_id(tok) or tgt_uid, {}, f'备用（平台缓存，获取时间 {ts}；自动切换失败：{why}）', ''
         err_msg = f'自动切换失败（{why}）且无备用 token，请在 App 切到托管校区后重跑'
-        return '', f'跳过（获取失败：{err_msg}）', err_msg
+        return '', '', {}, f'跳过（获取失败：{err_msg}）', err_msg
 
     for username, sys_list in pending.items():
         item = results[username]
         is_trustee = item['is_trustee']
         for sys_name in sys_list:
             if sys_name == 'app' and is_trustee:
-                tok, note, err = login_trustee(username)
+                tok, uid, roles, note, err = login_trustee(username)
                 item['app_token'] = tok
+                item['app_user_id'] = uid or extract_user_id(tok)
                 item['app_server_id'] = extract_server_id(tok)
+                item['app_roles'] = roles
                 item['note'] = note
                 if err:
                     item['errors']['app'] = err
                 if use_cache and tok:
-                    _cache_set(_cache_key(domain, env_seg, username, True, 'app'), tok, note=note)
+                    _cache_set(
+                        _cache_key(domain, env_seg, username, True, 'app', include_app_roles),
+                        tok, user_id=item['app_user_id'], note=note, app_roles=roles,
+                    )
             else:
-                tok, err = login_one(username, sys_name)
+                tok, uid, roles, err = login_one(username, sys_name)
                 item[f'{sys_name}_token'] = tok
+                item[f'{sys_name}_user_id'] = uid or extract_user_id(tok)
                 item[f'{sys_name}_server_id'] = extract_server_id(tok)
+                if sys_name == 'app':
+                    item['app_roles'] = roles
                 if err:
                     item['errors'][sys_name] = err
                 if use_cache and tok:
-                    _cache_set(_cache_key(domain, env_seg, username, is_trustee, sys_name), tok)
+                    _cache_set(
+                        _cache_key(domain, env_seg, username, is_trustee, sys_name, include_app_roles),
+                        tok, user_id=item[f'{sys_name}_user_id'], app_roles=roles if sys_name == 'app' else None,
+                    )
 
     return results
 
@@ -390,6 +464,7 @@ def get_token(
     env=None,
     app_server=None,
     is_trustee=False,
+    include_app_roles=True,
     use_cache=True,
     force_refresh=False,
 ):
@@ -409,11 +484,13 @@ def get_token(
         ctx['domain'], ctx['env'], ctx['app_server'], [username],
         systems=(sys_name,),
         trustee_usernames=(username,) if is_trustee else (),
+        include_app_roles=include_app_roles,
         use_cache=use_cache,
         force_refresh=force_refresh,
     )
     item = batch[username]
     token = item[f'{sys_name}_token']
+    user_id = item[f'{sys_name}_user_id']
     server_id = item[f'{sys_name}_server_id']
     err = item['errors'].get(sys_name, '')
 
@@ -425,11 +502,15 @@ def get_token(
         'domain': ctx['domain'],
         'env': ctx['env'],
         'token': token,
+        'user_id': user_id,
         'server_id': server_id,
         'oss_token': item['oss_token'],
+        'oss_user_id': item['oss_user_id'],
         'oss_server_id': item['oss_server_id'],
         'app_token': item['app_token'],
+        'app_user_id': item['app_user_id'],
         'app_server_id': item['app_server_id'],
+        'app_roles': item['app_roles'],
         'from_cache': item[f'{sys_name}_from_cache'],
         'note': item['note'],
         'error': err,
@@ -447,10 +528,11 @@ def get_user_tokens(
     app_server=None,
     systems=('oss', 'app'),
     is_trustee=False,
+    include_app_roles=True,
     use_cache=True,
     force_refresh=False,
 ):
-    """获取单个账号的全端（默认 oss + app）或指定端组合的 Token"""
+    """获取单个账号的全端（默认 oss + app）或指定端组合的 Token（含 user_id 与 App 三角色）"""
     username = str(username or '').strip()
     if not username:
         raise ValueError("用户名不能为空")
@@ -464,18 +546,24 @@ def get_user_tokens(
         ctx['domain'], ctx['env'], ctx['app_server'], [username],
         systems=target_systems,
         trustee_usernames=(username,) if is_trustee else (),
+        include_app_roles=include_app_roles,
         use_cache=use_cache,
         force_refresh=force_refresh,
     )
     item = batch[username]
     if target_systems == ('oss',):
-        primary_token, primary_sid = item['oss_token'], item['oss_server_id']
+        primary_token = item['oss_token']
+        primary_uid = item['oss_user_id']
+        primary_sid = item['oss_server_id']
         from_cache = item['oss_from_cache']
     elif target_systems == ('app',):
-        primary_token, primary_sid = item['app_token'], item['app_server_id']
+        primary_token = item['app_token']
+        primary_uid = item['app_user_id']
+        primary_sid = item['app_server_id']
         from_cache = item['app_from_cache']
     else:
         primary_token = item['oss_token'] or item['app_token']
+        primary_uid = item['oss_user_id'] or item['app_user_id']
         primary_sid = item['oss_server_id'] or item['app_server_id']
         from_cache = item['oss_from_cache'] and item['app_from_cache']
 
@@ -490,11 +578,15 @@ def get_user_tokens(
         'domain': ctx['domain'],
         'env': ctx['env'],
         'token': primary_token,
+        'user_id': primary_uid,
         'server_id': primary_sid,
         'oss_token': item['oss_token'],
+        'oss_user_id': item['oss_user_id'],
         'oss_server_id': item['oss_server_id'],
         'app_token': item['app_token'],
+        'app_user_id': item['app_user_id'],
         'app_server_id': item['app_server_id'],
+        'app_roles': item['app_roles'],
         'from_cache': from_cache,
         'note': item['note'],
         'errors': item['errors'],
@@ -514,6 +606,7 @@ def get_batch_tokens(
     systems=('oss', 'app'),
     trustee_usernames=(),
     use_env_roles=False,
+    include_app_roles=True,
     use_cache=True,
     force_refresh=False,
 ):
@@ -554,6 +647,7 @@ def get_batch_tokens(
         ctx['domain'], ctx['env'], ctx['app_server'], user_list,
         systems=target_systems,
         trustee_usernames=trustee_set,
+        include_app_roles=include_app_roles,
         use_cache=use_cache,
         force_refresh=force_refresh,
     )
