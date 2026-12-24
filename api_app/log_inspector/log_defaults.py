@@ -18,6 +18,8 @@ DEFAULT_ANALYSIS_PARAMS = {
     "timeout_seconds": 60,
     "security_phone_days": 1,
     "security_token_days": 1,
+    "security_token_candidate_min": 200,
+    "security_token_candidate_limit": 500,
 }
 
 DEFAULT_SUBJECTS = [
