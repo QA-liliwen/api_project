@@ -233,6 +233,7 @@ FIXED_PASSWORDS = {
         'adminvswrr': 'Aa123456',
         'adminfmf': 'Aa123456',
         'adminttss': 'Aa111111',
+        'adminqavslw': 'Ls123456',
     },
     'pre': {
         'adminexam': 'lingshi0616',
