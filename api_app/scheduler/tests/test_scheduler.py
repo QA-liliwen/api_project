@@ -71,6 +71,7 @@ class SchedulerEngineAndApiTests(TestCase):
             sls_logstore="tyty_dcp_tpems",
             enabled_scopes=["error", "timeout"],
             wecom_group="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=mock-sched",
+            dingtalk_webhook="https://oapi.dingtalk.com/robot/send?access_token=mock-dt",
         )
 
     def _post_json(self, url, payload):
@@ -82,6 +83,7 @@ class SchedulerEngineAndApiTests(TestCase):
         self.assertEqual(r_meta["code"], 0)
         self.assertEqual(len(r_meta["data"]["businesses"]), 1)
         self.assertTrue(r_meta["data"]["businesses"][0]["has_wecom"])
+        self.assertTrue(r_meta["data"]["businesses"][0]["has_dingtalk"])
 
         # 2. preview
         r_prev = self._post_json("/api/schedules/preview/", {
@@ -180,7 +182,10 @@ class SchedulerEngineAndApiTests(TestCase):
             window_end=now,
             section_statuses={"error": {"status": "ok", "count": 2, "elapsed_s": 1.1, "error": None}},
             timing={"total_elapsed_s": 1.1},
-            overview_data={"wecom_notify": {"ok": True, "message": "企微推送成功"}},
+            overview_data={
+                "wecom_notify": {"ok": True, "message": "企微推送成功"},
+                "dingtalk_notify": {"ok": True, "message": "钉钉推送成功"},
+            },
         )
         with patch("api_app.scheduler.sched_executors.run_business_inspection", return_value=fake_run) as mock_inspect:
             logs = tick_once(now=now, run_sync=True)
@@ -190,6 +195,8 @@ class SchedulerEngineAndApiTests(TestCase):
         self.assertEqual(logs[0].target_run_ids.get("inspection_run_id"), fake_run.id)
         mock_inspect.assert_called_once()
         self.assertTrue(mock_inspect.call_args.kwargs["notify_wecom"])
+        self.assertTrue(mock_inspect.call_args.kwargs["notify_dingtalk"])
+        self.assertIn("钉钉：钉钉推送成功", logs[0].message)
 
         task.refresh_from_db()
         self.assertEqual(task.last_status, "success")

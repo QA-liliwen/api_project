@@ -98,6 +98,8 @@ def _serialize_business(biz, latest_run=None):
         "tapd_iteration_id": biz.tapd_iteration_id or "",
         "tapd_iteration_name": biz.tapd_iteration_name or "",
         "wecom_group": biz.wecom_group or "",
+        "dingtalk_webhook": biz.dingtalk_webhook or "",
+        "dingtalk_secret": biz.dingtalk_secret or "",
         "is_active": biz.is_active,
         "sort": biz.sort,
         "latest_run": _serialize_run_brief(latest_run),
@@ -188,6 +190,8 @@ def log_business_save(request):
     biz.tapd_iteration_id = str(body.get("tapd_iteration_id") or "").strip()
     biz.tapd_iteration_name = str(body.get("tapd_iteration_name") or "").strip()
     biz.wecom_group = str(body.get("wecom_group") or "").strip()
+    biz.dingtalk_webhook = str(body.get("dingtalk_webhook") or "").strip()
+    biz.dingtalk_secret = str(body.get("dingtalk_secret") or "").strip()
     biz.is_active = bool(body.get("is_active", True))
     biz.is_del = False
     try:
@@ -302,6 +306,7 @@ def log_run_trigger(request):
             scopes=scopes,
             subject=subject,
             notify_wecom=True,
+            notify_dingtalk=True,
             platform_base_url=platform_base_url,
         )
     except InspectionAlreadyRunningError as exc:

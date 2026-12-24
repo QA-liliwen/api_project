@@ -132,7 +132,7 @@ def validate_task_params(task_type, task_params):
 
 @register_executor("log_inspector")
 def execute_log_inspector_task(task, *, trigger_type="scheduled", platform_base_url="", sls_client=None):
-    """执行日志巡检定时任务（直接复用业务配置与企微群推送）。"""
+    """执行日志巡检定时任务（直接复用业务配置与企微/钉钉群推送）。"""
     params = task.task_params if isinstance(task.task_params, dict) else {}
     biz_id = params.get("business_id")
     biz = DB_LogBusiness.objects.filter(id=biz_id, is_del=False).first()
@@ -158,6 +158,7 @@ def execute_log_inspector_task(task, *, trigger_type="scheduled", platform_base_
             subject=subject,
             sls_client=sls_client,
             notify_wecom=True,
+            notify_dingtalk=True,
             platform_base_url=platform_base_url,
         )
     except InspectionAlreadyRunningError as exc:
@@ -171,12 +172,17 @@ def execute_log_inspector_task(task, *, trigger_type="scheduled", platform_base_
     cand_count = run.candidates.count()
     ov = run.overview_data or {}
     wecom_notify = ov.get("wecom_notify") or {}
+    dingtalk_notify = ov.get("dingtalk_notify") or {}
     subj_info = ov.get("subject") if isinstance(ov.get("subject"), dict) else resolve_subject(subject)
     elapsed = (run.timing or {}).get("total_elapsed_s", 0)
 
     msg_parts = [f"批次 #{run.id}，候选 {cand_count} 条，耗时 {elapsed}s"]
-    if wecom_notify.get("message"):
+    has_wecom = bool((biz.wecom_group or "").strip().startswith(("http://", "https://")))
+    has_dingtalk = bool((biz.dingtalk_webhook or "").strip().startswith(("http://", "https://")))
+    if wecom_notify.get("message") and (wecom_notify.get("ok") or has_wecom or not has_dingtalk):
         msg_parts.append(f"企微：{wecom_notify['message']}")
+    if dingtalk_notify.get("message") and (dingtalk_notify.get("ok") or has_dingtalk):
+        msg_parts.append(f"钉钉：{dingtalk_notify['message']}")
     if run.error_message:
         msg_parts.append(f"异常：{run.error_message[:240]}")
 
@@ -192,6 +198,7 @@ def execute_log_inspector_task(task, *, trigger_type="scheduled", platform_base_
             "candidate_count": cand_count,
             "section_statuses": run.section_statuses or {},
             "wecom_notify": wecom_notify,
+            "dingtalk_notify": dingtalk_notify,
         },
         "message": "；".join(msg_parts),
     }

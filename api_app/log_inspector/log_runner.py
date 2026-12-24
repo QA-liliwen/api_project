@@ -158,7 +158,33 @@ def _send_wecom_notification(run, platform_base_url=""):
     run.save(update_fields=["overview_data"])
 
 
-def execute_run(run, sls_client=None, notify_wecom=False, scopes=None, platform_base_url=""):
+def _send_dingtalk_notification(run, platform_base_url=""):
+    from .log_dingtalk_service import notify_run_finished
+
+    ok, msg = notify_run_finished(run, base_url=platform_base_url)
+    ov = dict(run.overview_data or {})
+    ov["dingtalk_notify"] = {"ok": ok, "message": msg}
+    close_old_connections()
+    run.overview_data = ov
+    run.save(update_fields=["overview_data"])
+
+
+def _send_notifications(run, notify_wecom=False, notify_dingtalk=None, platform_base_url=""):
+    should_dingtalk = notify_wecom if notify_dingtalk is None else bool(notify_dingtalk)
+    if notify_wecom:
+        _send_wecom_notification(run, platform_base_url=platform_base_url)
+    if should_dingtalk:
+        _send_dingtalk_notification(run, platform_base_url=platform_base_url)
+
+
+def execute_run(
+    run,
+    sls_client=None,
+    notify_wecom=False,
+    notify_dingtalk=None,
+    scopes=None,
+    platform_base_url="",
+):
     """执行已创建的 DB_LogInspectionRun，按选定 scopes 逐段执行并分段落库。"""
     close_old_connections()
     began = time.monotonic()
@@ -187,8 +213,12 @@ def execute_run(run, sls_client=None, notify_wecom=False, scopes=None, platform_
         run.timing = {**timing, "total_elapsed_s": round(time.monotonic() - began, 2)}
         run.finished_at = timezone.now()
         run.save(update_fields=["status", "error_message", "timing", "finished_at"])
-        if notify_wecom:
-            _send_wecom_notification(run, platform_base_url=platform_base_url)
+        _send_notifications(
+            run,
+            notify_wecom=notify_wecom,
+            notify_dingtalk=notify_dingtalk,
+            platform_base_url=platform_base_url,
+        )
         return run
 
     overview_data["scope_clause"] = scope_clause
@@ -316,8 +346,12 @@ def execute_run(run, sls_client=None, notify_wecom=False, scopes=None, platform_
             "finished_at",
         ]
     )
-    if notify_wecom:
-        _send_wecom_notification(run, platform_base_url=platform_base_url)
+    _send_notifications(
+        run,
+        notify_wecom=notify_wecom,
+        notify_dingtalk=notify_dingtalk,
+        platform_base_url=platform_base_url,
+    )
     return run
 
 
@@ -331,6 +365,7 @@ def run_business_inspection(
     subject="all",
     sls_client=None,
     notify_wecom=False,
+    notify_dingtalk=None,
     platform_base_url="",
 ):
     """同步执行单业务完整巡检（供定时命令或脚本调用）。"""
@@ -348,6 +383,7 @@ def run_business_inspection(
         run,
         sls_client=sls_client,
         notify_wecom=notify_wecom,
+        notify_dingtalk=notify_dingtalk,
         scopes=scopes,
         platform_base_url=platform_base_url,
     )
@@ -362,6 +398,7 @@ def trigger_async(
     subject="all",
     sls_client=None,
     notify_wecom=True,
+    notify_dingtalk=None,
     platform_base_url="",
 ):
     """异步触发单业务巡检（供 Web 手动按钮调用）：先落库 running，再启后台线程执行。"""
@@ -383,6 +420,7 @@ def trigger_async(
                 run,
                 sls_client=sls_client,
                 notify_wecom=notify_wecom,
+                notify_dingtalk=notify_dingtalk,
                 scopes=scopes,
                 platform_base_url=platform_base_url,
             )

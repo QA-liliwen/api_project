@@ -95,6 +95,7 @@
                     <div class="scope-tags mt-1">
                       <span v-for="sc in (t.target_summary.scope_labels || [])" :key="sc" class="scope-chip">{{ sc }}</span>
                       <span v-if="t.target_summary.has_wecom" class="wecom-chip" title="巡检完成后自动推到业务企微群">企微已配</span>
+                      <span v-if="t.target_summary.has_dingtalk" class="dingtalk-chip" title="巡检完成后自动推到业务钉钉群">钉钉已配</span>
                     </div>
                   </template>
                   <template v-else-if="t.task_type === 'custom_script'">
@@ -587,6 +588,13 @@ export default {
   font-size: 11px;
   color: #15803d;
   background: #dcfce7;
+  padding: 0 6px;
+  border-radius: 4px;
+}
+.dingtalk-chip {
+  font-size: 11px;
+  color: #1d4ed8;
+  background: #dbeafe;
   padding: 0 6px;
   border-radius: 4px;
 }

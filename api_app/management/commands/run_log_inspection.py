@@ -45,6 +45,13 @@ class Command(BaseCommand):
             default=False,
             help="显式开启企微推送（trigger_type=scheduled 时默认开启）",
         )
+        parser.add_argument(
+            "--notify-dingtalk",
+            dest="notify_dingtalk",
+            action="store_true",
+            default=False,
+            help="显式开启钉钉推送（trigger_type=scheduled 时默认开启）",
+        )
 
     def handle(self, *args, **options):
         code = (options.get("business_code") or "").strip()
@@ -74,6 +81,7 @@ class Command(BaseCommand):
                     triggered_by=triggered_by,
                     window_days=window_days,
                     notify_wecom=(trigger_type == "scheduled" or bool(options.get("notify_wecom"))),
+                    notify_dingtalk=(trigger_type == "scheduled" or bool(options.get("notify_dingtalk"))),
                 )
             except InspectionAlreadyRunningError as exc:
                 self.stderr.write(self.style.WARNING(f"  跳过：{exc}"))
