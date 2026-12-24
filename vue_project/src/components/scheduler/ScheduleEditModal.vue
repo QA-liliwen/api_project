@@ -215,11 +215,11 @@
             </div>
 
             <div v-if="selectedBusiness" class="wecom-hint mt-2">
-              <span v-if="selectedBusiness.has_wecom" class="badge-wecom-ok">
-                ✓ 该业务已配置企微群机器人，每次巡检完成后自动推送结果到群
+              <span v-if="selectedBusiness.has_wecom || selectedBusiness.has_dingtalk" class="badge-wecom-ok">
+                ✓ 该业务已配置推送机器人（{{ [selectedBusiness.has_wecom && '企微群', selectedBusiness.has_dingtalk && '钉钉群'].filter(Boolean).join(' + ') }}），每次巡检完成后自动推送结果到群
               </span>
               <span v-else class="badge-wecom-none">
-                该业务暂未配置企微群 Webhook（可在「日志巡检 → + 管理业务」中填写）
+                该业务暂未配置企微 / 钉钉群 Webhook（可在「日志巡检 → + 管理业务」中填写）
               </span>
             </div>
 

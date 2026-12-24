@@ -70,9 +70,10 @@
 | `log_defaults.py` | 默认配置常量（SLS Endpoint、排除前缀、学科列表、TAPD 测试人员/处理人选项） |
 | `log_sls_client.py` | 阿里云 SLS 客户端（`.env` 凭证读取、SQL 翻页、并发二分切片、`traceId` 批量拉原始日志） |
 | `log_sanitize.py` | 手机号与 Token / JWT / 密钥二次脱敏工具 |
-| `log_runner.py` | 巡检编排引擎（防重入锁、遍历分析器、批量补全 cURL、落库与触发企微推送） |
+| `log_runner.py` | 巡检编排引擎（防重入锁、遍历分析器、批量补全 cURL、落库与触发企微/钉钉推送） |
 | `log_tapd_service.py` | TAPD 提单服务（按测试人员切 Token、短迭代 ID 自动补全、审计落库） |
 | `log_wecom_service.py` | 企业微信群机器人巡检摘要 Markdown 构造（北京时间）与推送 |
+| `log_dingtalk_service.py` | 钉钉群机器人巡检摘要 Markdown 构造（北京时间）与推送（支持关键词与可选加签） |
 | `analyzers/analyzer_base.py` | 分析器基类、注册表、稳定指纹、`log_evidence` 与 `build_sample_curl` 构造 |
 | `analyzers/analyzer_error_api.py` | 报错接口 Top 10 分析器（`error`） |
 | `analyzers/analyzer_timeout_api.py` | 超时接口 Top 10 分析器（`timeout`） |

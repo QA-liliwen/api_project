@@ -129,6 +129,17 @@
               <input v-model="form.wecom_group" type="text" class="form-control form-control-sm" placeholder="可选" />
             </div>
             <div>
+              <label class="form-label small fw-semibold">钉钉群 Webhook</label>
+              <input v-model="form.dingtalk_webhook" type="text" class="form-control form-control-sm" placeholder="https://oapi.dingtalk.com/robot/send?access_token=..." />
+            </div>
+            <div>
+              <label class="form-label small fw-semibold">钉钉加签 Secret</label>
+              <input v-model="form.dingtalk_secret" type="text" class="form-control form-control-sm" placeholder="选加签时填 SEC...，关键词模式留空" />
+            </div>
+          </div>
+
+          <div class="form-grid-3 mt-2">
+            <div>
               <label class="form-label small fw-semibold">菜单排序</label>
               <input v-model.number="form.sort" type="number" class="form-control form-control-sm" />
             </div>
@@ -212,6 +223,8 @@ export default {
         tapd_iteration_id: '',
         tapd_iteration_name: '',
         wecom_group: '',
+        dingtalk_webhook: '',
+        dingtalk_secret: '',
         sort: 0,
         is_active: true
       }
@@ -242,6 +255,8 @@ export default {
         tapd_iteration_id: b.tapd_iteration_id || '',
         tapd_iteration_name: b.tapd_iteration_name || '',
         wecom_group: b.wecom_group || '',
+        dingtalk_webhook: b.dingtalk_webhook || '',
+        dingtalk_secret: b.dingtalk_secret || '',
         sort: b.sort || 0,
         is_active: b.is_active !== false
       }
@@ -271,6 +286,8 @@ export default {
           tapd_iteration_id: this.form.tapd_iteration_id,
           tapd_iteration_name: this.form.tapd_iteration_name,
           wecom_group: this.form.wecom_group,
+          dingtalk_webhook: this.form.dingtalk_webhook,
+          dingtalk_secret: this.form.dingtalk_secret,
           sort: this.form.sort,
           is_active: this.form.is_active
         }

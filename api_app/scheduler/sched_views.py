@@ -117,6 +117,8 @@ def _serialize_task(task, biz_map=None, latest_log=None):
         ]
         wecom_url = (getattr(biz, "wecom_group", "") or "").strip() if biz else ""
         has_wecom = wecom_url.startswith("http://") or wecom_url.startswith("https://")
+        dingtalk_url = (getattr(biz, "dingtalk_webhook", "") or "").strip() if biz else ""
+        has_dingtalk = dingtalk_url.startswith("http://") or dingtalk_url.startswith("https://")
         target_summary = {
             "business_id": biz.id if biz else biz_id,
             "business_name": biz.name if biz else f"业务 #{biz_id or '-'}（已删除）",
@@ -125,6 +127,7 @@ def _serialize_task(task, biz_map=None, latest_log=None):
             "window_label": _fmt_window(params.get("window_hours") or 24),
             "scope_labels": scope_labels,
             "has_wecom": has_wecom,
+            "has_dingtalk": has_dingtalk,
         }
     elif task.task_type == "custom_script":
         target_summary = {
@@ -162,6 +165,7 @@ def schedule_meta(request):
     biz_items = []
     for b in businesses:
         wecom = (b.wecom_group or "").strip()
+        dingtalk = (b.dingtalk_webhook or "").strip()
         biz_items.append({
             "id": b.id,
             "name": b.name,
@@ -169,6 +173,8 @@ def schedule_meta(request):
             "enabled_scopes": get_business_enabled_scopes(b),
             "has_wecom": wecom.startswith("http://") or wecom.startswith("https://"),
             "wecom_group": wecom,
+            "has_dingtalk": dingtalk.startswith("http://") or dingtalk.startswith("https://"),
+            "dingtalk_webhook": dingtalk,
         })
     return _ok({
         "businesses": biz_items,

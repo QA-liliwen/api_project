@@ -354,6 +354,8 @@ class DB_LogBusiness(models.Model):
     tapd_iteration_id = models.CharField('默认TAPD迭代ID', max_length=50, blank=True, default='')
     tapd_iteration_name = models.CharField('默认TAPD迭代名称', max_length=100, blank=True, default='')
     wecom_group = models.CharField('企微群名/Webhook', max_length=200, blank=True, default='')
+    dingtalk_webhook = models.CharField('钉钉群Webhook', max_length=300, blank=True, default='')
+    dingtalk_secret = models.CharField('钉钉加签Secret', max_length=200, blank=True, default='')
     is_active = models.BooleanField('参与定时巡检', default=True)
     is_del = models.BooleanField('是否删除', default=False)
     sort = models.IntegerField('排序', default=0)
