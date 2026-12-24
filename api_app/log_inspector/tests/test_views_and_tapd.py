@@ -110,7 +110,7 @@ class LogInspectorApiTests(TestCase):
 
         fake_run = DB_LogInspectionRun(id=999, business=self.biz, status="running",
                                        window_start=self.run.window_start, window_end=self.run.window_end)
-        with patch("api_app.views_log_inspector.trigger_async", return_value=fake_run) as mock_trig:
+        with patch("api_app.log_inspector.log_views.trigger_async", return_value=fake_run) as mock_trig:
             r_trig = self._post_json("/api/log_inspector/runs/trigger/", {"business_id": self.biz.id, "window_days": 7}).json()
             self.assertEqual(r_trig["code"], 0)
             self.assertEqual(r_trig["data"]["run_id"], 999)
@@ -153,7 +153,7 @@ class LogInspectorApiTests(TestCase):
             "status": 1,
             "data": {"Bug": {"id": "11676157240099999", "title": self.cand.title}},
         }
-        with patch("api_app.log_inspector.tapd_service.TapdClient", return_value=mock_client):
+        with patch("api_app.log_inspector.log_tapd_service.TapdClient", return_value=mock_client):
             r = self._post_json("/api/log_inspector/candidates/submit_tapd/", {
                 "workspace_id": "67615724",
                 "submitted_by": "吴燕",
@@ -182,7 +182,7 @@ class LogInspectorApiTests(TestCase):
         self.assertEqual(audit.submitted_by, "吴燕")
 
     def test_tapd_short_iteration_id_and_404_detail(self):
-        from api_app.log_inspector.tapd_service import TapdClient, _normalize_iteration_id
+        from api_app.log_inspector.log_tapd_service import TapdClient, _normalize_iteration_id
 
         self.assertEqual(_normalize_iteration_id("001000555", "67615724"), "1167615724001000555")
         self.assertEqual(_normalize_iteration_id("1000555", "67615724"), "1167615724001000555")
@@ -196,7 +196,7 @@ class LogInspectorApiTests(TestCase):
             "info": "The Iteration 001000555 not exist or not in workspace 67615724",
         }
         client = TapdClient("67615724", bearer_token="tok")
-        with patch("api_app.log_inspector.tapd_service.requests.post", return_value=mock_resp):
+        with patch("api_app.log_inspector.log_tapd_service.requests.post", return_value=mock_resp):
             with self.assertRaises(RuntimeError) as ctx:
                 client.create_bug(title="测试", iteration_id="1167615724001000999")
         self.assertIn("not exist or not in workspace 67615724", str(ctx.exception))
@@ -214,7 +214,7 @@ class LogInspectorApiTests(TestCase):
         with patch.dict(
             "os.environ",
             {"TAPD_BEARER_TOKEN": "tok_wuyan", "TAPD_BEARER_TOKEN_LILIWEN": "tok_liliwen"},
-        ), patch("api_app.log_inspector.tapd_service.TapdClient", return_value=mock_client) as mock_cls:
+        ), patch("api_app.log_inspector.log_tapd_service.TapdClient", return_value=mock_client) as mock_cls:
             r = self._post_json("/api/log_inspector/candidates/submit_tapd/", {
                 "workspace_id": "67615724",
                 "bugs": [{
@@ -257,7 +257,7 @@ class LogInspectorApiTests(TestCase):
         self.assertIsNone(r_list2["data"]["candidates"][0]["history_tag"])
 
     def test_generate_curl_from_sls_log_and_sanitization(self):
-        from api_app.log_inspector.analyzers.base import build_sample_curl
+        from api_app.log_inspector.analyzers.analyzer_base import build_sample_curl
 
         # 1. POST JSON（自动解包 AOP 数组、脱敏手机号、不输出真实 Token）
         post_curl = build_sample_curl({
@@ -301,7 +301,7 @@ class LogInspectorApiTests(TestCase):
                 "RequestBody": '[{"taskId":123}]',
             }
         }
-        with patch("api_app.views_log_inspector.SLSClient.from_business", return_value=mock_sls):
+        with patch("api_app.log_inspector.log_views.SLSClient.from_business", return_value=mock_sls):
             r = self._post_json("/api/log_inspector/candidates/generate_curl/", {"id": self.cand.id}).json()
         self.assertEqual(r["code"], 0)
         self.assertIn("--data-raw '{\"taskId\": 123}'", r["data"]["curl"])

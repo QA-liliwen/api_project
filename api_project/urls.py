@@ -19,10 +19,10 @@ from django.shortcuts import render
 from django.urls import path, re_path
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
-from api_app.views_test_item import *
-from api_app.view_tools_item import *
-from api_app.views_token import token_single, token_user, token_batch
-from api_app.api_flow.request_views import (
+from api_app.api_test.apitest_views import *
+from api_app.api_tools.tools_views import *
+from api_app.views_token import token_user, token_batch
+from api_app.api_flow.flow_views import (
     change_par,
     flow_globals_delete,
     flow_globals_list,
@@ -45,7 +45,7 @@ from api_app.api_flow.request_views import (
     legacy_set_tools_redirect,
     request_help,
 )
-from api_app.views_log_inspector import (
+from api_app.log_inspector.log_views import (
     log_business_delete,
     log_business_save,
     log_businesses,
@@ -57,6 +57,17 @@ from api_app.views_log_inspector import (
     log_run_detail,
     log_run_trigger,
     log_runs,
+)
+from api_app.scheduler.sched_views import (
+    schedule_delete,
+    schedule_list,
+    schedule_logs,
+    schedule_meta,
+    schedule_preview,
+    schedule_run_now,
+    schedule_save,
+    schedule_toggle,
+    schedule_upload_script,
 )
 
 
@@ -95,8 +106,7 @@ urlpatterns = [
     path('get_tools/', get_tools),  # 工具箱工具列表
     path('run_tool/', run_tool),  # 工具统一执行入口
 
-    # 统一 Token 服务接口（单账号单端 / 单账号全端 / 多账号批量）
-    path('api/token/single/', token_single),
+    # 统一 Token 服务接口（单账号单端或全端 / 多账号批量）
     path('api/token/user/', token_user),
     path('api/token/batch/', token_batch),
 
@@ -136,6 +146,17 @@ urlpatterns = [
     path('api/log_inspector/candidates/submit_tapd/', log_candidate_submit_tapd),
     path('api/log_inspector/candidates/clear_submit/', log_candidate_clear_submit),
     path('api/log_inspector/candidates/generate_curl/', log_candidate_generate_curl),
+
+    # 定时任务中心（scheduler）
+    path('api/schedules/meta/', schedule_meta),
+    path('api/schedules/list/', schedule_list),
+    path('api/schedules/save/', schedule_save),
+    path('api/schedules/toggle/', schedule_toggle),
+    path('api/schedules/delete/', schedule_delete),
+    path('api/schedules/preview/', schedule_preview),
+    path('api/schedules/run_now/', schedule_run_now),
+    path('api/schedules/logs/', schedule_logs),
+    path('api/schedules/upload_script/', schedule_upload_script),
 
     re_path(r'^.*$', spa_index),  # Vue 前端路由兜底
 ]

@@ -8,7 +8,7 @@ from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
 
-from api_app.log_inspector.runner import (
+from api_app.log_inspector.log_runner import (
     STALE_RUNNING_MINUTES,
     InspectionAlreadyRunningError,
     run_business_inspection,
@@ -116,7 +116,7 @@ class RunnerTests(TestCase):
 
     def test_management_command_runs_specified_business(self):
         out = StringIO()
-        with patch("api_app.log_inspector.runner.SLSClient.from_business", return_value=_make_mock_sls()):
+        with patch("api_app.log_inspector.log_runner.SLSClient.from_business", return_value=_make_mock_sls()):
             call_command("run_log_inspection", "--business", "test_exam", "--days", "3", stdout=out)
         output = out.getvalue()
         self.assertIn("完成：run_id=", output)

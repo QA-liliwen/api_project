@@ -8,6 +8,7 @@ import LogInspectorView from '../views/LogInspectorView.vue'
 import ApiFlowListView from '../views/ApiFlowListView.vue'
 import ApiFlowEditView from '../views/ApiFlowEditView.vue'
 import ApiFlowRunView from '../views/ApiFlowRunView.vue'
+import ScheduleView from '../views/ScheduleView.vue'
 
 Vue.use(VueRouter)
 
@@ -61,6 +62,11 @@ const routes = [
     path: '/api_flow/:id/run/',
     name: 'api_flow_run',
     component: ApiFlowRunView
+  },
+  {
+    path: '/schedules/',
+    name: 'schedules',
+    component: ScheduleView
   },
   {
     path: '/api_list/',

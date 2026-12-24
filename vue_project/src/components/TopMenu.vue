@@ -19,6 +19,10 @@
             <a class="nav-link" href="#" @click.prevent="go_log_inspector()"
              :class="{active: $route.path.indexOf('/log_inspector') === 0}">日志巡检</a>
           </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" @click.prevent="go_schedules()"
+             :class="{active: $route.path.indexOf('/schedules') === 0}">定时任务</a>
+          </li>
         </ul>
         <ul class="navbar-nav ms-auto">
           <li class="nav-item">
@@ -75,6 +79,11 @@
             go_log_inspector(){
                 if (this.$route.path.indexOf('/log_inspector') !== 0) {
                     this.$router.push('/log_inspector/')
+                }
+            },
+            go_schedules(){
+                if (this.$route.path.indexOf('/schedules') !== 0) {
+                    this.$router.push('/schedules/')
                 }
             }
         },

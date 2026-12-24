@@ -1,35 +1,66 @@
 <template>
     <div>
-        <div class="form-row">
-            <label>环境</label>
-            <div class="form-check form-check-inline">
-                <input class="form-check-input" type="radio" id="env-test" value="test" v-model="env">
-                <label class="form-check-label" for="env-test">测试</label>
-            </div>
-            <div class="form-check form-check-inline">
-                <input class="form-check-input" type="radio" id="env-pre" value="pre" v-model="env">
-                <label class="form-check-label" for="env-pre">预发布</label>
-            </div>
-            <div class="form-check form-check-inline">
-                <input class="form-check-input" type="radio" id="env-prod" value="prod" v-model="env">
-                <label class="form-check-label" for="env-prod">生产</label>
-            </div>
-        </div>
+        <div class="top-layout">
+            <div class="query-panel">
+                <div class="form-row">
+                    <label>环境</label>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" id="env-test" value="test" v-model="env">
+                        <label class="form-check-label" for="env-test">测试</label>
+                    </div>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" id="env-pre" value="pre" v-model="env">
+                        <label class="form-check-label" for="env-pre">预发布</label>
+                    </div>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" id="env-prod" value="prod" v-model="env">
+                        <label class="form-check-label" for="env-prod">生产</label>
+                    </div>
+                </div>
 
-        <div class="form-row">
-            <label>用户名</label>
-            <input class="form-control form-control-sm" style="width: 320px" v-model="username"
-                   placeholder="输入目标账号" autocomplete="off" @keyup.enter="run">
-            <button class="btn-action-green btn-action-sm" style="margin-left: 15px" :disabled="busy" @click="run">
-                {{ loading ? '查询中...' : '查询' }}
-            </button>
-        </div>
-        
-        <div class="account-row" v-for="group in accountGroups" :key="group.env">
-            <span class="group-label">{{ group.label }}</span>
-            <span v-for="acc in group.accounts" :key="acc" class="account-item"
-                  :class="{'item-active': env === group.env && username === acc}"
-                  @click="quickQuery(group.env, acc)">{{ acc }}</span>
+                <div class="form-row">
+                    <label>用户名</label>
+                    <input class="form-control form-control-sm" style="width: 320px" v-model="username"
+                           placeholder="输入目标账号" autocomplete="off" @keyup.enter="run">
+                    <button class="btn-action-green btn-action-sm" style="margin-left: 15px" :disabled="busy" @click="run">
+                        {{ loading ? '查询中...' : '查询' }}
+                    </button>
+                </div>
+
+                <div class="account-row" v-for="group in accountGroups" :key="group.env">
+                    <span class="group-label">{{ group.label }}</span>
+                    <span v-for="acc in group.accounts" :key="acc" class="account-item"
+                          :class="{'item-active': env === group.env && username === acc}"
+                          @click="quickQuery(group.env, acc)">{{ acc }}</span>
+                </div>
+            </div>
+
+            <div class="curl-panel">
+                <div class="curl-panel-header">
+                    <span class="curl-panel-title">Token API cURL</span>
+                </div>
+                <div class="curl-btn-list">
+                    <div v-for="item in curlItems" :key="item.key" class="curl-btn-wrap">
+                        <button type="button" class="curl-btn"
+                                :class="{'curl-btn-copied': copiedKey === item.key}"
+                                @click="copyCurl(item)">
+                            <span class="curl-btn-main">{{ copiedKey === item.key ? '✓ 已复制' : item.label }}</span>
+                            <span class="curl-btn-sub">{{ item.path }}</span>
+                        </button>
+                        <div class="curl-popover">
+                            <div class="curl-popover-head">{{ item.desc }}</div>
+                            <div class="curl-popover-section">
+                                <div class="curl-popover-label">请求 cURL</div>
+                                <pre class="curl-popover-code">{{ item.curl }}</pre>
+                            </div>
+                            <div class="curl-popover-section">
+                                <div class="curl-popover-label">返参示例</div>
+                                <pre class="curl-popover-code curl-popover-resp">{{ item.responseExample }}</pre>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <div class="result-box" v-if="matchesQuery && (campuses.length || rows.length)">
@@ -102,8 +133,10 @@
                 campuses: [],
                 selected: '',
                 credential: null,
+                copiedKey: '',
+                copyTimer: null,
                 accountGroups: [
-                    {env: 'test', label: '测试', accounts: ['adminexam', 'admincontent', 'adminzhihui', 'adminvswrr', 'adminttss']},
+                    {env: 'test', label: '测试', accounts: ['adminexam', 'admincontent', 'adminzhihui', 'adminvswrr', 'adminttss', 'adminqavslw']},
                     {env: 'pre', label: '预发布', accounts: ['adminexam', 'admincontent', 'adminzhihui', 'adminxswrr']},
                     {env: 'prod', label: '生产', accounts: ['adminexam', 'admincontent', 'adminzhihui', 'adminvswrr', 'adminfmf', 'adminlsllw']},
                 ],
@@ -121,6 +154,9 @@
             if (this.topMenu) {
                 this.topMenu.classList.remove('user-info-sticky-menu');
             }
+            if (this.copyTimer) {
+                clearTimeout(this.copyTimer);
+            }
         },
         computed: {
             busy(){
@@ -131,6 +167,179 @@
             },
             selectedCampus(){
                 return this.campuses.find(campus => campus.key === this.selected);
+            },
+            curlItems(){
+                const origin = (typeof window !== 'undefined' && window.location && window.location.origin)
+                    ? window.location.origin
+                    : 'http://172.16.0.6:8000';
+                const envMap = {
+                    test: {domain: 'devapi1.lingshi.com', env: 'vs2', samples: ['adminvswrr', 'adminfmf']},
+                    pre: {domain: 'preapi1.lingshi.com', env: 'xs', samples: ['adminxswrr', 'adminexam']},
+                    prod: {domain: 'api1.lingshi.com', env: 'ws', samples: ['adminlsllw', 'admincontent']},
+                };
+                const cfg = envMap[this.env] || envMap.test;
+                const envSeg = (this.matchesQuery && this.selectedCampus && this.selectedCampus.env)
+                    ? this.selectedCampus.env
+                    : cfg.env;
+                const inputUser = this.username.trim();
+                const user = inputUser || cfg.samples[0];
+                const batchUsers = inputUser
+                    ? [inputUser, ...cfg.samples].filter((v, idx, arr) => arr.indexOf(v) === idx).slice(0, 2)
+                    : cfg.samples;
+
+                const build = (path, payload) =>
+                    `curl -X POST "${origin}${path}" -H "Content-Type: application/json" -d '${JSON.stringify(payload)}'`;
+                const sampleSid = this.env === 'pre' ? '1001' : (this.env === 'prod' ? '1' : '1201');
+                const sampleUid = '728355';
+                const sampleTeacherUid = '728356';
+                const sampleStudentUid = '728357';
+                const sampleOssToken = `${sampleUid}:xxx_oss_token:${sampleSid}v`;
+                const sampleAppToken = `${sampleUid}:xxx_principal_token:${sampleSid}v`;
+                const sampleAppRoles = {
+                    principal: {
+                        label: '校长',
+                        role: 'groupAdmin',
+                        user_id: sampleUid,
+                        server_id: sampleSid,
+                        token: sampleAppToken,
+                    },
+                    teacher: {
+                        label: '老师',
+                        role: 'groupTeacher',
+                        user_id: sampleTeacherUid,
+                        server_id: sampleSid,
+                        token: `${sampleTeacherUid}:xxx_teacher_token:${sampleSid}v`,
+                    },
+                    student: {
+                        label: '学生',
+                        role: 'groupMember',
+                        user_id: sampleStudentUid,
+                        server_id: sampleSid,
+                        token: `${sampleStudentUid}:xxx_student_token:${sampleSid}v`,
+                    },
+                };
+                const batchTokens = {};
+                batchUsers.forEach(u => {
+                    batchTokens[u] = {
+                        username: u,
+                        is_trustee: false,
+                        oss_token: sampleOssToken,
+                        oss_user_id: sampleUid,
+                        oss_server_id: sampleSid,
+                        app_token: sampleAppToken,
+                        app_user_id: sampleUid,
+                        app_server_id: sampleSid,
+                        app_roles: sampleAppRoles,
+                        oss_from_cache: false,
+                        app_from_cache: false,
+                        errors: {},
+                        note: '',
+                    };
+                });
+
+                return [
+                    {
+                        key: 'single',
+                        label: '复制单账号单端 cURL',
+                        desc: '单账号 × 指定单端（system: oss / app）',
+                        path: '/api/token/user/',
+                        curl: build('/api/token/user/', {
+                            username: user,
+                            system: 'oss',
+                            domain: cfg.domain,
+                            env: envSeg,
+                        }),
+                        responseExample: JSON.stringify({
+                            code: 0,
+                            message: '获取成功',
+                            data: {
+                                ok: true,
+                                username: user,
+                                systems: ['oss'],
+                                is_trustee: false,
+                                domain: cfg.domain,
+                                env: envSeg,
+                                token: sampleOssToken,
+                                user_id: sampleUid,
+                                server_id: sampleSid,
+                                oss_token: sampleOssToken,
+                                oss_user_id: sampleUid,
+                                oss_server_id: sampleSid,
+                                app_token: '',
+                                app_user_id: '',
+                                app_server_id: '',
+                                app_roles: {},
+                                from_cache: false,
+                                note: '',
+                                errors: {},
+                                error: '',
+                            },
+                        }, null, 2),
+                    },
+                    {
+                        key: 'user',
+                        label: '复制单账号全端 cURL',
+                        desc: '单账号 × 全端（OSS + App 校长/老师/学生三角色）',
+                        path: '/api/token/user/',
+                        curl: build('/api/token/user/', {
+                            username: user,
+                            systems: ['oss', 'app'],
+                            domain: cfg.domain,
+                            env: envSeg,
+                        }),
+                        responseExample: JSON.stringify({
+                            code: 0,
+                            message: '获取成功',
+                            data: {
+                                ok: true,
+                                username: user,
+                                systems: ['oss', 'app'],
+                                is_trustee: false,
+                                domain: cfg.domain,
+                                env: envSeg,
+                                token: sampleOssToken,
+                                user_id: sampleUid,
+                                server_id: sampleSid,
+                                oss_token: sampleOssToken,
+                                oss_user_id: sampleUid,
+                                oss_server_id: sampleSid,
+                                app_token: sampleAppToken,
+                                app_user_id: sampleUid,
+                                app_server_id: sampleSid,
+                                app_roles: sampleAppRoles,
+                                from_cache: false,
+                                note: '',
+                                errors: {},
+                                error: '',
+                            },
+                        }, null, 2),
+                    },
+                    {
+                        key: 'batch',
+                        label: '复制多账号批量 cURL',
+                        desc: '多账号 × 批量获取（含三角色，也支持 use_env_roles: true）',
+                        path: '/api/token/batch/',
+                        curl: build('/api/token/batch/', {
+                            usernames: batchUsers,
+                            systems: ['oss', 'app'],
+                            domain: cfg.domain,
+                            env: envSeg,
+                        }),
+                        responseExample: JSON.stringify({
+                            code: 0,
+                            message: '获取成功',
+                            data: {
+                                ok: true,
+                                domain: cfg.domain,
+                                env: envSeg,
+                                systems: ['oss', 'app'],
+                                tokens: batchTokens,
+                                role_map: {},
+                                error: '',
+                            },
+                        }, null, 2),
+                    },
+                ];
             }
         },
         methods:{
@@ -199,6 +408,16 @@
                 el.select();
                 document.execCommand('copy');
                 document.body.removeChild(el);
+            },
+            copyCurl(item){
+                this.copy(item.curl);
+                this.copiedKey = item.key;
+                if (this.copyTimer) {
+                    clearTimeout(this.copyTimer);
+                }
+                this.copyTimer = setTimeout(() => {
+                    this.copiedKey = '';
+                }, 1800);
             }
         }
     }
@@ -215,6 +434,146 @@
 </style>
 
 <style scoped>
+    .top-layout{
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+        flex-wrap: wrap;
+    }
+    .query-panel{
+        flex: 1;
+        min-width: 360px;
+    }
+    .curl-panel{
+        width: 240px;
+        flex-shrink: 0;
+        padding: 12px 14px;
+        background-color: #f8fafc;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        text-align: left;
+    }
+    .curl-panel-header{
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-bottom: 10px;
+    }
+    .curl-panel-title{
+        font-size: 13px;
+        font-weight: 600;
+        color: #1f2937;
+    }
+    .curl-btn-list{
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    .curl-btn-wrap{
+        position: relative;
+    }
+    .curl-btn{
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 7px 10px;
+        background-color: #fff;
+        border: 1px solid #d1d5db;
+        border-radius: 6px;
+        cursor: pointer;
+        text-align: left;
+        transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .curl-btn:hover{
+        border-color: #0d6efd;
+        background-color: #f0f7ff;
+        box-shadow: 0 2px 6px rgba(13, 110, 253, 0.08);
+    }
+    .curl-btn.curl-btn-copied{
+        border-color: #16a34a;
+        background-color: #f0fdf4;
+    }
+    .curl-btn-main{
+        font-size: 13px;
+        font-weight: 500;
+        color: #1f2937;
+        line-height: 1.3;
+    }
+    .curl-btn.curl-btn-copied .curl-btn-main{
+        color: #15803d;
+    }
+    .curl-btn-sub{
+        font-size: 11px;
+        color: #6b7280;
+        font-family: Consolas, Monaco, monospace;
+        margin-top: 2px;
+    }
+    .curl-popover{
+        display: none;
+        position: absolute;
+        right: calc(100% + 10px);
+        top: 0;
+        width: 520px;
+        max-width: 62vw;
+        padding: 12px 14px;
+        background-color: #fff;
+        color: #1f2937;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+        z-index: 1050;
+        text-align: left;
+    }
+    /* 在按钮和气泡之间留透明桥接区，鼠标移入气泡不会瞬间消失 */
+    .curl-popover::after{
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: -12px;
+        width: 12px;
+    }
+    .curl-btn-wrap:hover .curl-popover{
+        display: block;
+    }
+    .curl-popover-head{
+        margin-bottom: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #111827;
+    }
+    .curl-popover-section + .curl-popover-section{
+        margin-top: 10px;
+    }
+    .curl-popover-label{
+        margin-bottom: 4px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #6b7280;
+    }
+    .curl-popover-code{
+        margin: 0;
+        padding: 8px 10px;
+        background-color: #f8fafc;
+        border: 1px solid #e5e7eb;
+        border-radius: 5px;
+        font-size: 12px;
+        line-height: 1.5;
+        color: #1e293b;
+        font-family: Consolas, Monaco, 'Courier New', monospace;
+        white-space: pre-wrap;
+        word-break: break-all;
+        user-select: text;
+    }
+    .curl-popover-resp{
+        max-height: 260px;
+        overflow-y: auto;
+        white-space: pre;
+        word-break: normal;
+        overflow-x: auto;
+    }
     .form-row{
         display: flex;
         align-items: center;
