@@ -5,6 +5,7 @@ import re
 
 from django.db.models import Count, Q
 from django.http import JsonResponse
+from django.utils import timezone
 
 from api_app.log_inspector.analyzers import list_scope_registry
 from api_app.log_inspector.analyzers.analyzer_base import build_sample_curl
@@ -48,7 +49,11 @@ def _parse_json_body(request):
 
 
 def _fmt_dt(dt):
-    return dt.strftime("%Y-%m-%d %H:%M:%S") if dt else ""
+    if not dt:
+        return ""
+    if timezone.is_aware(dt):
+        dt = timezone.localtime(dt)
+    return dt.strftime("%Y-%m-%d %H:%M:%S")
 
 
 def _serialize_run_brief(run):
