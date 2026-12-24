@@ -21,7 +21,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from api_app.api_test.apitest_views import *
 from api_app.api_tools.tools_views import *
-from api_app.views_token import token_single, token_user, token_batch
+from api_app.views_token import token_user, token_batch
 from api_app.api_flow.flow_views import (
     change_par,
     flow_globals_delete,
@@ -106,8 +106,7 @@ urlpatterns = [
     path('get_tools/', get_tools),  # 工具箱工具列表
     path('run_tool/', run_tool),  # 工具统一执行入口
 
-    # 统一 Token 服务接口（单账号单端 / 单账号全端 / 多账号批量）
-    path('api/token/single/', token_single),
+    # 统一 Token 服务接口（单账号单端或全端 / 多账号批量）
     path('api/token/user/', token_user),
     path('api/token/batch/', token_batch),
 

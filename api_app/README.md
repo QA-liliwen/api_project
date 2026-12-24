@@ -11,7 +11,7 @@
 | `models.py` | 全项目数据模型定义（`0x` 公共、`1x` 自动化测试、`2x` 接口流、`3x` 日志巡检、`4x` 定时任务） |
 | `admin.py` | Django Admin 后台模型注册与列表配置 |
 | `apps.py` | Django App 配置（`ready()` 启动内置定时任务调度线程） |
-| `views_token.py` | 对外统一 Token 服务 HTTP 接口（`/api/token/single\|user\|batch/`，底层调用 `api_tools/tools_token_service.py`） |
+| `views_token.py` | 对外统一 Token 服务 HTTP 接口（`/api/token/user\|batch/`，底层调用 `api_tools/tools_token_service.py`） |
 
 ---
 

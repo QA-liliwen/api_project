@@ -4,7 +4,6 @@ from django.http import JsonResponse
 
 from api_app.api_tools.tools_token_service import (
     get_batch_tokens,
-    get_token,
     get_user_tokens,
 )
 
@@ -33,35 +32,7 @@ def _to_bool(val, default=False):
     return str(val).strip().lower() in ('1', 'true', 'yes', 'on')
 
 
-# POST /api/token/single/  —— 获取单账号指定单端（oss / app）Token
-def token_single(request):
-    data, err_resp = _parse_json_post(request)
-    if err_resp:
-        return err_resp
-    try:
-        res = get_token(
-            username=data.get('username', ''),
-            system=data.get('system', 'oss'),
-            domain_id=data.get('domain_id'),
-            env_id=data.get('env_id'),
-            domain=data.get('domain'),
-            env=data.get('env'),
-            app_server=data.get('app_server'),
-            is_trustee=_to_bool(data.get('is_trustee'), False),
-            use_cache=_to_bool(data.get('use_cache'), True),
-            force_refresh=_to_bool(data.get('force_refresh'), False),
-        )
-    except ValueError as e:
-        return JsonResponse({'code': -1, 'message': str(e)}, status=400)
-    except Exception as e:
-        return JsonResponse({'code': -1, 'message': f'获取 Token 异常: {e}'}, status=500)
-
-    if not res['ok']:
-        return JsonResponse({'code': -1, 'message': res['error'] or '获取 Token 失败', 'data': res})
-    return JsonResponse({'code': 0, 'message': '获取成功', 'data': res})
-
-
-# POST /api/token/user/  —— 获取单账号全端（默认 oss + app，也可指定 systems）Token
+# POST /api/token/user/  —— 获取单账号 Token（支持 system 指定单端 oss/app，或 systems 指定多端/默认全端）
 def token_user(request):
     data, err_resp = _parse_json_post(request)
     if err_resp:
