@@ -7,5 +7,6 @@ export default {
     timestamp_convert: () => import('./TimestampConvertTool.vue'),
     jsonpath_extract: () => import('./JsonPathExtractTool.vue'),
     regex_check: () => import('./RegexCheckTool.vue'),
-    json_diff: () => import('./JsonDiffTool.vue')
+    json_diff: () => import('./JsonDiffTool.vue'),
+    image_box_mark: () => import('./ImageBoxMarkTool.vue')
 }
