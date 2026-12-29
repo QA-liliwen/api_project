@@ -228,6 +228,8 @@ class SLSClient:
         max_workers=1,
         power_sql=True,
         check_truncated=False,
+        align_to_hour=False,
+        page_size=100,
     ):
         """通用自适应二分切片查询：遇 SLS 未扫完全量时对半切分重试，支持可选线程池并发（无死锁）。
 
@@ -250,10 +252,15 @@ class SLSClient:
                 "error": None,
             }
 
-        # 初始时间段切分（如 token_surge 按天 max_slice_s=86400 预切）
+        # 初始时间段切分（如 token_surge 按小时 max_slice_s=3600 预切，可选对齐整点避免切碎 clock hour）
         initial_segments = []
         if max_slice_s and max_slice_s > 0:
             cursor = start_dt
+            if align_to_hour and max_slice_s == 3600:
+                next_hour = cursor.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+                if cursor < next_hour < end_dt:
+                    initial_segments.append((cursor, next_hour))
+                    cursor = next_hour
             while cursor < end_dt:
                 seg_end = min(end_dt, cursor + timedelta(seconds=max_slice_s))
                 initial_segments.append((cursor, seg_end))
@@ -297,7 +304,7 @@ class SLSClient:
             queue = list(initial_segments)
             while queue:
                 a_dt, b_dt = queue.pop(0)
-                res = self.query_sql(a_dt, b_dt, sql, search=search, limit=limit, power_sql=power_sql)
+                res = self.query_sql(a_dt, b_dt, sql, search=search, limit=limit, page_size=page_size, power_sql=power_sql)
                 _handle_result(a_dt, b_dt, res, lambda x, y: queue.append((x, y)))
         else:
             with ThreadPoolExecutor(max_workers=workers) as executor:
@@ -305,7 +312,7 @@ class SLSClient:
 
                 def _submit(a_dt, b_dt):
                     fut = executor.submit(
-                        self.query_sql, a_dt, b_dt, sql, search, limit, 100, power_sql
+                        self.query_sql, a_dt, b_dt, sql, search, limit, page_size, power_sql
                     )
                     pending[fut] = (a_dt, b_dt)
 

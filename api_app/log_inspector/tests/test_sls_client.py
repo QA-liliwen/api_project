@@ -140,3 +140,28 @@ class SLSClientTests(SimpleTestCase):
         # 4h -> 2h+2h -> 4x1h：共 1 + 2 + 4 = 7 次查询，收集到 4 个 1h 切片结果
         self.assertEqual(res["slices"], 7)
         self.assertEqual(len(res["rows"]), 4)
+
+    def test_query_sliced_align_to_hour(self):
+        mock_sdk = MagicMock()
+        seen_ranges = []
+
+        def _fake_get_logs(req):
+            seen_ranges.append((req.get_from(), req.get_to()))
+            return _FakeResponse([], completed=True)
+
+        mock_sdk.get_logs.side_effect = _fake_get_logs
+        cli = SLSClient(project="tyty", logstore="tyty_dcp_tpems", client=mock_sdk)
+        res = cli.query_sliced(
+            "2026-12-21T14:25:00",
+            "2026-12-21T16:25:00",
+            "SELECT count(*) AS cnt FROM log",
+            limit=50,
+            min_slice_s=900,
+            max_slice_s=3600,
+            max_workers=1,
+            align_to_hour=True,
+        )
+        self.assertTrue(res["completed"])
+        # 14:25~15:00 (2100s), 15:00~16:00 (3600s), 16:00~16:25 (1500s)
+        spans = [b - a for a, b in seen_ranges]
+        self.assertEqual(spans, [2100, 3600, 1500])

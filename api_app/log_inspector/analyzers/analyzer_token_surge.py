@@ -18,6 +18,11 @@ from .analyzer_base import (
 )
 
 DISPLAY_LIMIT = 5
+# 利用 SLS 已建索引字段 Duration 先做检索预过滤，再进入 mode=scan，大幅降低扫描量（与 _token_where 中 Duration > 0 完全等价）
+TOKEN_SCAN_SEARCH = "Duration > 0"
+TOKEN_SLICE_MAX_S = 3600
+TOKEN_SLICE_MIN_S = 900
+TOKEN_SLICE_WORKERS = 4
 
 
 def resolve_token_settings(params):
@@ -229,11 +234,15 @@ class TokenSurgeAnalyzer(BaseAnalyzer):
         try:
             initial = sls_client.query_sliced(
                 scan_start, end_dt, build_candidate_sql(scope_clause, settings["candidate_min"]),
-                search="*", limit=10000, min_slice_s=3600, max_slice_s=86400, max_workers=2, check_truncated=True,
+                search=TOKEN_SCAN_SEARCH, limit=10000,
+                min_slice_s=TOKEN_SLICE_MIN_S, max_slice_s=TOKEN_SLICE_MAX_S,
+                max_workers=TOKEN_SLICE_WORKERS, check_truncated=True, align_to_hour=True, page_size=1000,
             )
             candidate_rows = initial["rows"]
             baseline = {"rows": [], "completed": True, "error": None, "slices": 0, "partial_slices": 0, "failed_ranges": []}
             events, total_events, candidate_truncated = [], 0, False
+            baseline_skipped = False
+            qualifying_fps = []
 
             fingerprints = sorted({str(r.get("token_fp") or "").lower() for r in candidate_rows if r.get("token_fp")})
             if fingerprints:
@@ -246,20 +255,47 @@ class TokenSurgeAnalyzer(BaseAnalyzer):
                     hour_counts[key] = hour_counts.get(key, 0) + int(float(row.get("request_cnt") or 0))
                 for (fp, _h), cnt in hour_counts.items():
                     peaks[fp] = max(peaks.get(fp, 0), cnt)
-                top_fps = sorted(fingerprints, key=lambda fp: (-peaks.get(fp, 0), fp))[: settings["candidate_limit"]]
-                baseline = sls_client.query_sliced(
-                    scan_start, end_dt, build_baseline_sql(scope_clause, top_fps),
-                    search="*", limit=30000, min_slice_s=3600, max_slice_s=86400, max_workers=2, check_truncated=True,
-                )
-                events, total_events, candidate_truncated = build_token_events(
-                    candidate_rows, baseline["rows"], scan_start, end_dt, settings, baseline.get("failed_ranges"),
-                )
+
+                # 计算按整点切分时应有的切片数：若未触发亚小时细分，则整小时计数无拆裂，
+                # 可无损过滤掉峰值 < absolute_min（必然不会触发告警）的 Token，避免无意义的二次全量扫描
+                cursor = scan_start.replace(minute=0, second=0, microsecond=0)
+                expected_hour_slices = 0
+                while cursor < end_dt:
+                    expected_hour_slices += 1
+                    cursor += timedelta(hours=1)
+                no_sub_hour_split = int(initial.get("slices") or 0) <= max(1, expected_hour_slices)
+
+                if no_sub_hour_split:
+                    qualifying_fps = [fp for fp in fingerprints if peaks.get(fp, 0) >= settings["absolute_min"]]
+                else:
+                    qualifying_fps = list(fingerprints)
+
+                if qualifying_fps:
+                    top_fps = sorted(qualifying_fps, key=lambda fp: (-peaks.get(fp, 0), fp))[: settings["candidate_limit"]]
+                    qualifying_rows = [
+                        r for r in candidate_rows
+                        if str(r.get("token_fp") or "").lower() in set(top_fps)
+                    ]
+                    baseline = sls_client.query_sliced(
+                        scan_start, end_dt, build_baseline_sql(scope_clause, top_fps),
+                        search=TOKEN_SCAN_SEARCH, limit=30000,
+                        min_slice_s=TOKEN_SLICE_MIN_S, max_slice_s=TOKEN_SLICE_MAX_S,
+                        max_workers=TOKEN_SLICE_WORKERS, check_truncated=True, align_to_hour=True, page_size=1000,
+                    )
+                    events, total_events, _ = build_token_events(
+                        qualifying_rows, baseline["rows"], scan_start, end_dt, settings, baseline.get("failed_ranges"),
+                    )
+                    candidate_truncated = len(qualifying_fps) > len(top_fps)
+                else:
+                    baseline_skipped = True
 
             enrichment = {"completed": True, "error": None, "slices": 0, "partial_slices": 0}
             if events:
                 enrichment = sls_client.query_sliced(
                     scan_start, end_dt, build_event_sql(scope_clause, events),
-                    search="*", limit=10000, min_slice_s=3600, max_slice_s=86400, max_workers=2,
+                    search=TOKEN_SCAN_SEARCH, limit=10000,
+                    min_slice_s=TOKEN_SLICE_MIN_S, max_slice_s=TOKEN_SLICE_MAX_S,
+                    max_workers=TOKEN_SLICE_WORKERS, align_to_hour=True, page_size=1000,
                 )
                 by_ev = {(e["token_fp"], e["start"], e["end"]): {"event": e, "apis": {}} for e in events}
                 for row in enrichment["rows"]:
@@ -288,11 +324,17 @@ class TokenSurgeAnalyzer(BaseAnalyzer):
             )
 
         errors = [v for v in (initial.get("error"), baseline.get("error"), enrichment.get("error")) if v]
+        total_slices = int(initial.get("slices") or 0) + int(baseline.get("slices") or 0) + int(enrichment.get("slices") or 0)
+        total_partial_slices = (
+            int(initial.get("partial_slices") or 0)
+            + int(baseline.get("partial_slices") or 0)
+            + int(enrichment.get("partial_slices") or 0)
+        )
+        # 仅当真正存在 SLS 切片未扫全或返回错误时才标 partial；按峰值取 Top candidate_limit 属于正常聚焦策略
         completed = (
             bool(initial["completed"])
             and bool(baseline["completed"])
             and bool(enrichment["completed"])
-            and not candidate_truncated
         )
         status = "ok" if completed else ("partial" if candidate_rows or events else "error")
 
@@ -343,12 +385,16 @@ class TokenSurgeAnalyzer(BaseAnalyzer):
                 "scan_end": end_dt.isoformat(timespec="seconds"),
                 "candidate_hours": len(candidate_rows),
                 "candidate_tokens": len(fingerprints),
+                "qualifying_tokens": len(qualifying_fps),
+                "baseline_skipped": baseline_skipped,
                 "total_events": total_events,
                 "candidate_truncated": candidate_truncated or bool(initial.get("truncated")),
+                "slices": total_slices,
+                "partial_slices": total_partial_slices,
             },
             error="；".join(errors)[:900] or None,
             meta={
-                "slices": initial["slices"] + baseline["slices"] + enrichment["slices"],
-                "partial_slices": initial["partial_slices"] + baseline["partial_slices"] + enrichment["partial_slices"],
+                "slices": total_slices,
+                "partial_slices": total_partial_slices,
             },
         )

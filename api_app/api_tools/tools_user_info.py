@@ -1,4 +1,7 @@
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import re
+import threading
 import time
 from uuid import uuid4
 
@@ -27,6 +30,49 @@ PRINCIPAL_ROLE = 'groupAdmin'
 EXAMPLE_ROLES = {'老师': 'groupTeacher', '学生': 'groupMember'}
 OSS_CENTER_HOSTS = {'test': 'esastage2.51tyty.com', 'prod': 'center.51tyty.com'}
 OSS_ORIGINS = {'test': 'https://stage2ossm.51tyty.com', 'prod': 'https://school.lingshi.com'}
+
+# 仅在单次 run() 生命周期内按线程复用 Keep-Alive Session，减少重复 TCP/TLS 握手
+_THREAD_LOCAL = threading.local()
+
+
+@contextmanager
+def _pooled_http():
+    created = []
+    lock = threading.Lock()
+    prev_pool = getattr(_THREAD_LOCAL, 'pool', None)
+    _THREAD_LOCAL.pool = (created, lock)
+    try:
+        yield
+    finally:
+        _THREAD_LOCAL.pool = prev_pool
+        for sess in created:
+            try:
+                sess.close()
+            except Exception:
+                pass
+
+
+def _http_request(method, url, **kwargs):
+    pool = getattr(_THREAD_LOCAL, 'pool', None)
+    if pool is None:
+        return _direct_request(method, url, **kwargs)
+    created, lock = pool
+    sess = getattr(_THREAD_LOCAL, 'http_session', None)
+    if sess is None or sess not in created:
+        sess = requests.Session()
+        sess.trust_env = False
+        with lock:
+            created.append(sess)
+        _THREAD_LOCAL.http_session = sess
+    return sess.request(method, url, **kwargs)
+
+
+def _run_with_pool(pool, fn, *args, **kwargs):
+    _THREAD_LOCAL.pool = pool
+    try:
+        return fn(*args, **kwargs)
+    finally:
+        _THREAD_LOCAL.pool = None
 
 
 def _valid_id(value):
@@ -65,8 +111,8 @@ def _tool_auth(state, system, method, path, *, current=None, target_id=None, pay
         url = f'https://{host}/center/services/rest/auth/{path}'
         params = {'serino': int(time.time() * 1000) % 1000000 if current else 319}
     try:
-        response = _direct_request(method, url, headers=headers, params=params,
-                                   json=payload, timeout=10, allow_redirects=False)
+        response = _http_request(method, url, headers=headers, params=params,
+                                 json=payload, timeout=10, allow_redirects=False)
         body = response.json()
     except (requests.RequestException, ValueError):
         raise ToolError('请求认证服务失败') from None
@@ -99,10 +145,27 @@ def _campus_key(user):
 
 def _directory(state, system, current):
     schools = _tool_auth(state, system, 'GET', 'schools', current=current, stage='查校区').get('schoolVos') or []
+    school_ids = list(dict.fromkeys(str(s['instId']) for s in schools
+                                    if isinstance(s, dict) and _valid_id(s.get('instId'))))
+    if len(school_ids) > 1:
+        pool = getattr(_THREAD_LOCAL, 'pool', None)
+        with ThreadPoolExecutor(max_workers=min(4, len(school_ids))) as executor:
+            futures = [
+                executor.submit(
+                    _run_with_pool, pool, _tool_auth, state, system, 'GET',
+                    f'school/{school_id}/campuses', current=current, stage='查校区',
+                )
+                for school_id in school_ids
+            ]
+            campus_pages = [f.result() for f in futures]
+    else:
+        campus_pages = [
+            _tool_auth(state, system, 'GET', f'school/{school_id}/campuses', current=current, stage='查校区')
+            for school_id in school_ids
+        ]
+
     options = {}
-    for school_id in dict.fromkeys(str(s['instId']) for s in schools
-                                   if isinstance(s, dict) and _valid_id(s.get('instId'))):
-        data = _tool_auth(state, system, 'GET', f'school/{school_id}/campuses', current=current, stage='查校区')
+    for data in campus_pages:
         for group in data.get('data') or []:
             for campus in group.get('courses') or []:
                 if not all(_valid_id(campus.get(k)) for k in ('instId', 'serverId')):
@@ -157,7 +220,7 @@ def _example_request(method, app_server, path, current, principal_token):
         raise ToolError('校区会话身份不完整，请重新查询账号')
     headers = _session_headers(*cur, app_server, current['user']['username'])
     try:
-        response = _direct_request(
+        response = _http_request(
             method, f'https://{app_server}/center/services/rest/auth/example/{path}',
             params={'serino': int(time.time() * 1000) % 1000000, 'token': principal_token},
             headers=headers, data=b'' if method == 'PUT' else None,
@@ -216,35 +279,50 @@ def _with_examples(state, principal):
     return rows
 
 
+def _render_system(state, system, target):
+    sessions = state['sessions']
+    label = 'OSS' if system == 'oss' else 'App'
+    if system == 'app' and state['examples']:
+        label = 'App 校长'
+    rows = []
+    try:
+        current = sessions.get(system)
+        if not current:
+            raise ToolError(state['login_errors'][system])
+        if system == 'app' and state['examples'] and current['user']['role'] != PRINCIPAL_ROLE:
+            # 下一次切校区前先恢复当前校区的校长身份。
+            principal = state['principal']
+            current = _switch_example(state, current, principal, principal['user']['userId'],
+                                      PRINCIPAL_ROLE, state['username'])
+            sessions['app'] = state['principal'] = current
+        current = _switch_location(state, system, current, target)
+        sessions[system] = current
+        rows.append(_result_row(label, current))
+        if system == 'app' and state['examples']:
+            rows.extend(_with_examples(state, current))
+    except ToolError as exc:
+        rows.append(_result_row(label, error=exc))
+        if system == 'app' and state['examples']:
+            rows.extend(_result_row(f'App {name}', error='未取得该校区的校长身份')
+                        for name in EXAMPLE_ROLES)
+    return rows
+
+
 def _render_selection(state, selected):
     target = state['campuses'].get(selected)
-    rows = []
-    sessions = state['sessions']
-    for system in ('app', 'oss') if state['extended'] else ('app',):
-        label = 'OSS' if system == 'oss' else 'App'
-        if system == 'app' and state['examples']:
-            label = 'App 校长'
-        try:
-            current = sessions.get(system)
-            if not current:
-                raise ToolError(state['login_errors'][system])
-            if system == 'app' and state['examples'] and current['user']['role'] != PRINCIPAL_ROLE:
-                # 下一次切校区前先恢复当前校区的校长身份。
-                principal = state['principal']
-                current = _switch_example(state, current, principal, principal['user']['userId'],
-                                          PRINCIPAL_ROLE, state['username'])
-                sessions['app'] = state['principal'] = current
-            current = _switch_location(state, system, current, target)
-            sessions[system] = current
-            rows.append(_result_row(label, current))
-            if system == 'app' and state['examples']:
-                rows.extend(_with_examples(state, current))
-        except ToolError as exc:
-            rows.append(_result_row(label, error=exc))
-            if system == 'app' and state['examples']:
-                rows.extend(_result_row(f'App {name}', error='未取得该校区的校长身份')
-                            for name in EXAMPLE_ROLES)
-    return rows
+    systems = ('app', 'oss') if state['extended'] else ('app',)
+    if len(systems) > 1:
+        pool = getattr(_THREAD_LOCAL, 'pool', None)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = {
+                system: executor.submit(_run_with_pool, pool, _render_system, state, system, target)
+                for system in systems
+            }
+            rows = []
+            for system in systems:
+                rows.extend(futures[system].result())
+            return rows
+    return _render_system(state, systems[0], target)
 
 
 def _load_campus_state(params, session, env, username):
@@ -278,19 +356,26 @@ def _account_password(state, username, force=False):
     return password, from_cache
 
 
+def _login_systems(state, systems, username, payload):
+    # App 与 OSS 最终都经过同一认证中心，并发登录同一账号会触发服务端并发锁（-8001），须串行
+    for system in systems:
+        try:
+            body = _tool_auth(state, system, 'PUT', 'password/login', payload=payload, stage='密码登录')
+            state['sessions'][system] = _read_identity(body, username)
+            state['login_errors'].pop(system, None)
+        except ToolError as exc:
+            state['login_errors'][system] = str(exc)
+
+
 def _start_query(params, session, env, username):
     session.pop(CAMPUS_SESSION_KEY, None)
     extended = username.lower().startswith('admin')
+    systems = ('app', 'oss') if extended else ('app',)
     state = {'id': uuid4().hex, 'device_id': str(uuid4()), 'env': env, 'username': username,
              'extended': extended, 'sessions': {}, 'campuses': {}, 'login_errors': {}, 'warnings': []}
     password, from_cache = _account_password(state, username)
     payload = {'PasswordLoginArgu': {'loginKey': encode_login_param(username, password)}}
-    for system in ('app', 'oss') if extended else ('app',):
-        try:
-            body = _tool_auth(state, system, 'PUT', 'password/login', payload=payload, stage='密码登录')
-            state['sessions'][system] = _read_identity(body, username)
-        except ToolError as exc:
-            state['login_errors'][system] = str(exc)
+    _login_systems(state, systems, username, payload)
     if from_cache and not state['sessions']:
         # 缓存密码刚申请不久就登不上，多半是还没生效：重申拿到的是同一个新密码，白耗申请次数与失败次数
         age = temp_pw_age(env, username)
@@ -302,12 +387,7 @@ def _start_query(params, session, env, username):
             # 本地缓存的临时密码可能已失效：强制重申一次再登录
             password = _account_password(state, username, force=True)[0]
             payload = {'PasswordLoginArgu': {'loginKey': encode_login_param(username, password)}}
-            for system in ('app', 'oss') if extended else ('app',):
-                try:
-                    body = _tool_auth(state, system, 'PUT', 'password/login', payload=payload, stage='密码登录')
-                    state['sessions'][system] = _read_identity(body, username)
-                except ToolError as exc:
-                    state['login_errors'][system] = str(exc)
+            _login_systems(state, systems, username, payload)
     elif not from_cache and not state['sessions'] and any(
             '-13002' in error for error in state['login_errors'].values()):
         state['warnings'].append(
@@ -350,15 +430,16 @@ def run(params, *, session=None):
     username = get_str_param(params, 'username').strip()
     env = get_choice_param(params, 'env', tuple(ENV_CONFIG), default='test')
     action = get_choice_param(params, 'action', ('all', 'switch'), default='all')
-    if action == 'switch':
-        state = _load_campus_state(params, session, env, username)
-        selected = get_str_param(params, 'campus')
-        if selected not in state['campuses']:
-            raise ToolError('目标校区不在本次查询列表中')
-    else:
-        state, selected = _start_query(params, session, env, username)
+    with _pooled_http():
+        if action == 'switch':
+            state = _load_campus_state(params, session, env, username)
+            selected = get_str_param(params, 'campus')
+            if selected not in state['campuses']:
+                raise ToolError('目标校区不在本次查询列表中')
+        else:
+            state, selected = _start_query(params, session, env, username)
 
-    rows = _render_selection(state, selected)
+        rows = _render_selection(state, selected)
     if selected:
         state['expires'] = time.time() + CAMPUS_SESSION_TTL
         session[CAMPUS_SESSION_KEY] = state

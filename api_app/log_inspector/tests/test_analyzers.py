@@ -300,3 +300,33 @@ class TokenSurgeAnalyzerTests(SimpleTestCase):
         self.assertTrue(cand["title"].startswith("[日志巡检-Token激增]"))
         self.assertIn(fp[:16], cand["title"])
         self.assertEqual(cand["log_evidence"]["api_url"], "/qbank/ws/exam/list")
+        # 校验已启用索引预过滤与按小时切片参数
+        first_kwargs = sls.query_sliced.call_args_list[0].kwargs
+        self.assertEqual(first_kwargs["search"], "Duration > 0")
+        self.assertEqual(first_kwargs["max_slice_s"], 3600)
+        self.assertEqual(first_kwargs["min_slice_s"], 900)
+        self.assertEqual(first_kwargs["max_workers"], 4)
+        self.assertTrue(first_kwargs["align_to_hour"])
+
+    def test_token_surge_skips_baseline_when_no_token_reaches_absolute_min(self):
+        fp = "c" * 64
+        sls = MagicMock()
+        sls.project = "tyty"
+        sls.logstore = "tyty_dcp_tpems"
+        # 仅 150 次/小时（< absolute_min=200），且切片未亚小时拆分，应直接跳过第 2 遍基线查询
+        sls.query_sliced.return_value = {
+            "rows": [
+                {"token_fp": fp, "hour_bucket": "2026-12-21 14:00:00", "request_cnt": "150", "topic": "ws_exam", "sample_trace_id": "tr-k2", "sample_time": "2026-12-21 14:10:00"}
+            ],
+            "completed": True, "slices": 24, "partial_slices": 0, "truncated": False, "failed_ranges": [], "error": None,
+        }
+        res = get_analyzer("token_surge").analyze(
+            sls, _fake_business(),
+            datetime(2026, 12, 21, 0, 0, 0), datetime(2026, 12, 22, 0, 0, 0),
+            "1 = 1", {"security_token_days": 1},
+        )
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(sls.query_sliced.call_count, 1)
+        self.assertTrue(res["overview"]["baseline_skipped"])
+        self.assertEqual(res["overview"]["qualifying_tokens"], 0)
+        self.assertEqual(res["overview"]["partial_slices"], 0)
